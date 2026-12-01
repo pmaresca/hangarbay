@@ -22,6 +22,7 @@ from rich.console import Console
 
 from hangarbay.aircraft_types import read_acd_excel
 from hangarbay.schemas import aircraft_types_schema, schema_hash
+from pipelines.type_mapping import create_aircraft_sized_view
 
 console = Console()
 
@@ -45,7 +46,10 @@ def build_aircraft_types_table(xlsx_path: Path) -> pa.Table:
 
 
 def refresh_duckdb_table(duckdb_path: Path, parquet_path: Path) -> int:
-    """Replace aircraft_types in an existing DuckDB database. Returns the row count."""
+    """Replace aircraft_types in an existing DuckDB database. Returns the row count.
+
+    Also (re)creates the aircraft_sized view when make_model_icao is present.
+    """
     import duckdb
 
     conn = duckdb.connect(str(duckdb_path))
@@ -57,6 +61,7 @@ def refresh_duckdb_table(duckdb_path: Path, parquet_path: Path) -> int:
         conn.execute(
             f"CREATE INDEX IF NOT EXISTS idx_{TABLE_NAME}_icao_code ON {TABLE_NAME}(icao_code)"
         )
+        create_aircraft_sized_view(conn)
         return conn.execute(f"SELECT COUNT(*) FROM {TABLE_NAME}").fetchone()[0]
     finally:
         conn.close()

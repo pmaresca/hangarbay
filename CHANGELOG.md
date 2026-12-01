@@ -11,6 +11,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `hangar import-acd <xlsx>` command and `hb.import_acd()` to import a downloaded ACD workbook; refreshes an existing `registry.duckdb` in place and records source SHA256 in `publish/_meta/aircraft_types.json`
 - Derived `wingspan_ft`, `wingspan_m` and `icao_code_letter` (ICAO aerodrome reference code letter, A-F) columns
 - `openpyxl` dependency for reading the ACD workbook
+- `make_model_icao` table mapping registry make/model codes to ICAO type designators, built on every publish from ordered rules (`hangarbay/type_mapping.py`) plus a seed exceptions CSV, with optional user overrides in `data/sources/icao_type_overrides.csv`
+- `aircraft_sized` view joining registry aircraft to `aircraft_types` (ICAO code letter, ADG, TDG, wingspan, MTOW) when the ACD has been imported
+- `hangar map-types` command to rebuild the mapping in an existing database and report coverage
 
 ## [0.5.1] - 2026-11-15
 

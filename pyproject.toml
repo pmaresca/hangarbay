@@ -43,6 +43,9 @@ hangar = "hangarbay.cli:app"
 where = ["."]
 include = ["hangarbay*", "pipelines*"]
 
+[tool.setuptools.package-data]
+"hangarbay.data" = ["*.csv"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py310"

@@ -167,6 +167,40 @@ def import_acd(
         raise typer.Exit(code=1)
 
 
+@app.command("map-types")
+def map_types(
+    data_root: Path = typer.Option(Path("data"), help="Root data directory"),
+):
+    """Rebuild the make/model -> ICAO type mapping and show coverage.
+
+    Reads data/sources/icao_type_overrides.csv if present (columns:
+    maker_group,model,icao_code,note). Also run automatically by 'hangar publish'.
+    """
+    from pipelines.type_mapping import map_types as map_types_pipeline
+
+    try:
+        stats = map_types_pipeline(data_root=data_root)
+    except Exception as e:
+        console.print(f"[red]Error: {e}[/red]")
+        raise typer.Exit(code=1)
+
+    def pct(n, d):
+        return f"{n / d:.1%}" if d else "n/a"
+
+    console.print(
+        f"\nAircraft mapped: {stats['mapped']:,} / {stats['aircraft']:,} "
+        f"({pct(stats['mapped'], stats['aircraft'])})"
+    )
+    console.print(
+        f"Turbine aircraft mapped: {stats['turbine_mapped']:,} / {stats['turbine']:,} "
+        f"({pct(stats['turbine_mapped'], stats['turbine'])})"
+    )
+    if stats["top_unmapped_turbine"]:
+        console.print("\n[cyan]Most common unmapped turbine make/models:[/cyan]")
+        for maker, model, n in stats["top_unmapped_turbine"]:
+            console.print(f"  {n:>5,}  {maker} / {model}")
+
+
 @app.command()
 def status(
     data_root: Path = typer.Option(Path("data"), help="Root data directory"),

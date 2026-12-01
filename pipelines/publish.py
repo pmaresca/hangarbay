@@ -10,6 +10,8 @@ import duckdb
 import pyarrow.parquet as pq
 from rich.console import Console
 
+from pipelines.type_mapping import build_type_mapping
+
 console = Console()
 # Global quiet flag
 _quiet = False
@@ -234,6 +236,9 @@ def create_duckdb(publish_dir: Path, duckdb_path: Path) -> None:
         conn.execute("CREATE INDEX idx_aircraft_types_icao_code ON aircraft_types(icao_code)")
 
     if not _quiet: console.print(f"[green]✓ Created indexes[/green]")
+
+    # Registry make/model -> ICAO type designator, and aircraft_sized when aircraft_types exists
+    build_type_mapping(conn, publish_dir.parent, quiet=_quiet)
     
     # Show some stats
     if not _quiet: console.print(f"\n[cyan]Database statistics:[/cyan]")

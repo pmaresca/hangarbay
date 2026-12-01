@@ -51,4 +51,5 @@ htmlcov/
 
 # Generated data files
 *.csv
+!hangarbay/data/*.csv
 

@@ -219,7 +219,31 @@ Columns are snake_cased versions of the ACD's (`adg`, `tdg`, `aac`, `icao_wtc`, 
 hangar sql "SELECT icao_code, model_faa, adg, icao_code_letter, wingspan_m FROM aircraft_types WHERE icao_code IN ('A321', 'B738', 'B77W')"
 ```
 
-Linking registry aircraft to `aircraft_types` needs a make/model → ICAO type mapping, which is planned.
+### Registry aircraft → ICAO type and size
+
+Every `hangar publish` maps the registry's make/model text to ICAO type designators (`AIRBUS S A S` / `A321-271NX` → `A21N`, `BOEING` / `737-8H4` → `B738`) in the `make_model_icao` table. Once `aircraft_types` is imported, the `aircraft_sized` view joins it all up by tail number:
+
+```bash
+hangar sql "SELECT n_number, model, icao_code, icao_code_letter, adg, wingspan_m FROM aircraft_sized WHERE n_number = '102DN'"
+```
+
+`n_number` is stored without the leading `N`.
+
+Coverage targets airline, regional and business types (about 79% of turbine aircraft in the registry); most piston GA and homebuilt aircraft are left unmapped. `match_source` and `match_rule` show how each row was matched.
+
+Matching runs in this order, first hit wins:
+
+1. **Your overrides**: `data/sources/icao_type_overrides.csv`, if present
+2. **Seed exceptions**: [`hangarbay/data/icao_type_exceptions.csv`](hangarbay/data/icao_type_exceptions.csv), exact model strings
+3. **Rules**: ordered regexes in [`hangarbay/type_mapping.py`](hangarbay/type_mapping.py) for model families (Boeing customer codes, Airbus NEO suffixes, CL-600/BD-700 type certificates, ...)
+
+Both CSVs use `maker_group,model,icao_code,note`, where `maker_group` is one of the groups in `MAKER_GROUPS` (`BOEING`, `CESSNA`, `GULFSTREAM`, ...) or `*`. After editing your overrides, rebuild the mapping and see what's still unmapped with:
+
+```bash
+hangar map-types
+```
+
+To improve the shared mapping, add a row to the seed CSV (or a rule for a whole family) plus a case in `tests/test_type_mapping.py`.
 
 ## Data quality
 
