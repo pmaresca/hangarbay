@@ -7,14 +7,17 @@ between releases, so it's imported from a local file rather than fetched:
 
 The import writes publish/aircraft_types.parquet (picked up by every later
 `hangar publish`) and refreshes the table in an existing registry.duckdb so it's
-queryable straight away.
+queryable straight away. A copy of the workbook is kept under sources/acd/, so
+`hangar publish` can rebuild the table after `make clean` wipes publish/.
 """
 
 import hashlib
 import json
+import os
 import shutil
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Optional
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -67,7 +70,41 @@ def refresh_duckdb_table(duckdb_path: Path, parquet_path: Path) -> int:
         conn.close()
 
 
-def import_acd(xlsx_path: Path, data_root: Path = Path("data"), quiet: bool = False) -> Path:
+def latest_acd_source(data_root: Path = Path("data")) -> Optional[Path]:
+    """Return the most recently imported workbook copy under data_root/sources/acd/, if any."""
+    source_dir = data_root / "sources" / "acd"
+    if not source_dir.is_dir():
+        return None
+    workbooks = [p for p in source_dir.glob("*.xlsx") if p.is_file()]
+    return max(workbooks, key=lambda p: p.stat().st_mtime) if workbooks else None
+
+
+def restore_aircraft_types(data_root: Path = Path("data"), quiet: bool = False) -> Optional[Path]:
+    """Rebuild publish/aircraft_types.parquet from the saved workbook if it's missing.
+
+    Used by `hangar publish` so the table (and the size views) survive `make clean`.
+    Leaves an existing Parquet file alone and does nothing if no workbook was ever imported.
+    Doesn't touch registry.duckdb; publish rebuilds that itself.
+
+    Returns:
+        Path to the restored Parquet file, or None if nothing was restored.
+    """
+    if (data_root / "publish" / f"{TABLE_NAME}.parquet").exists():
+        return None
+    workbook = latest_acd_source(data_root)
+    if workbook is None:
+        return None
+    if not quiet:
+        console.print(f"[cyan]Restoring {TABLE_NAME} from {workbook.relative_to(data_root)}...[/cyan]")
+    return import_acd(workbook, data_root=data_root, quiet=quiet, refresh_db=False)
+
+
+def import_acd(
+    xlsx_path: Path,
+    data_root: Path = Path("data"),
+    quiet: bool = False,
+    refresh_db: bool = True,
+) -> Path:
     """Import an ACD workbook into data_root.
 
     Steps:
@@ -75,7 +112,8 @@ def import_acd(xlsx_path: Path, data_root: Path = Path("data"), quiet: bool = Fa
          which is reserved for date-named registry snapshots)
       2. Parse and write data_root/publish/aircraft_types.parquet
       3. Write data_root/publish/_meta/aircraft_types.json
-      4. If data_root/publish/registry.duckdb exists, refresh the table in place
+      4. If data_root/publish/registry.duckdb exists and refresh_db is set,
+         refresh the table in place
 
     Returns:
         Path to the written Parquet file.
@@ -89,9 +127,17 @@ def import_acd(xlsx_path: Path, data_root: Path = Path("data"), quiet: bool = Fa
     sha256 = _sha256(xlsx_path)
     source_dir = data_root / "sources" / "acd"
     source_dir.mkdir(parents=True, exist_ok=True)
-    raw_copy = source_dir / f"{sha256[:12]}_{xlsx_path.name}"
-    if not raw_copy.exists():
-        shutil.copy2(xlsx_path, raw_copy)
+    if xlsx_path.parent.resolve() == source_dir.resolve():
+        # Re-importing a saved copy (e.g. restore after `make clean`)
+        raw_copy = xlsx_path
+        source_filename = xlsx_path.name.split("_", 1)[-1]
+    else:
+        raw_copy = source_dir / f"{sha256[:12]}_{xlsx_path.name}"
+        source_filename = xlsx_path.name
+        if not raw_copy.exists():
+            shutil.copy2(xlsx_path, raw_copy)
+    # Mark this copy as the most recent import (latest_acd_source goes by mtime)
+    os.utime(raw_copy)
     say(f"[cyan]Parsing {xlsx_path.name}...[/cyan]")
 
     table = build_aircraft_types_table(xlsx_path)
@@ -106,7 +152,7 @@ def import_acd(xlsx_path: Path, data_root: Path = Path("data"), quiet: bool = Fa
     last_updates = [d for d in table.column("last_update").to_pylist() if d is not None]
     metadata = {
         "source_page": ACD_SOURCE_PAGE,
-        "source_filename": xlsx_path.name,
+        "source_filename": source_filename,
         "raw_copy": str(raw_copy.relative_to(data_root)),
         "sha256": sha256,
         "imported_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
@@ -120,6 +166,8 @@ def import_acd(xlsx_path: Path, data_root: Path = Path("data"), quiet: bool = Fa
         json.dump(metadata, f, indent=2)
 
     duckdb_path = publish_dir / "registry.duckdb"
+    if not refresh_db:
+        return parquet_path
     if duckdb_path.exists():
         rows = refresh_duckdb_table(duckdb_path, parquet_path)
         say(f"[green]✓ Refreshed {TABLE_NAME} in {duckdb_path.name} ({rows} rows)[/green]")

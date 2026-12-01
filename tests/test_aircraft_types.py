@@ -187,3 +187,64 @@ def test_parser_output_casts_to_arrow_schema():
     assert table.num_rows == 2
     assert table.column("icao_code_letter").to_pylist() == ["F", "A"]
     assert str(table.column("last_update")[0]) == "2024-10-06"
+
+
+def _write_acd_workbook(path, icao_code="B77W"):
+    raw = make_raw_acd([
+        {"ICAO_Code": icao_code, "ADG": "V", "Wingspan_ft_with_winglets_sharklets": 212.6}
+    ])
+    with pd.ExcelWriter(path) as writer:
+        raw.to_excel(writer, sheet_name="ACD_Data", index=False)
+        pd.DataFrame({"Characteristic": ["ICAO_Code"]}).to_excel(
+            writer, sheet_name="Data_Dictionary", index=False
+        )
+
+
+def test_restore_aircraft_types_after_clean(tmp_path):
+    pytest.importorskip("openpyxl")
+    import json
+    import shutil
+
+    from pipelines.aircraft_types import import_acd, restore_aircraft_types
+
+    data_root = tmp_path / "data"
+    workbook = tmp_path / "aircraft_data.xlsx"
+    _write_acd_workbook(workbook)
+    import_acd(workbook, data_root=data_root, quiet=True)
+
+    # Nothing to do while the Parquet file is still there
+    assert restore_aircraft_types(data_root, quiet=True) is None
+
+    # `make clean` wipes publish/ but keeps sources/
+    shutil.rmtree(data_root / "publish")
+    restored = restore_aircraft_types(data_root, quiet=True)
+
+    assert restored == data_root / "publish" / "aircraft_types.parquet"
+    assert pd.read_parquet(restored)["icao_code"].tolist() == ["B77W"]
+    assert len(list((data_root / "sources" / "acd").glob("*.xlsx"))) == 1
+    meta = json.loads((data_root / "publish" / "_meta" / "aircraft_types.json").read_text())
+    assert meta["source_filename"] == "aircraft_data.xlsx"
+
+
+def test_restore_aircraft_types_uses_last_imported_workbook(tmp_path):
+    pytest.importorskip("openpyxl")
+    import shutil
+
+    from pipelines.aircraft_types import import_acd, restore_aircraft_types
+
+    data_root = tmp_path / "data"
+    older, newer = tmp_path / "older.xlsx", tmp_path / "newer.xlsx"
+    _write_acd_workbook(older, "A321")
+    _write_acd_workbook(newer, "B738")
+    import_acd(newer, data_root=data_root, quiet=True)
+    import_acd(older, data_root=data_root, quiet=True)  # re-imported last, so it wins
+
+    shutil.rmtree(data_root / "publish")
+    restored = restore_aircraft_types(data_root, quiet=True)
+    assert pd.read_parquet(restored)["icao_code"].tolist() == ["A321"]
+
+
+def test_restore_aircraft_types_without_workbook(tmp_path):
+    from pipelines.aircraft_types import restore_aircraft_types
+
+    assert restore_aircraft_types(tmp_path / "data", quiet=True) is None

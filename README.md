@@ -217,7 +217,7 @@ hangar import-acd ~/Downloads/aircraft_data.xlsx
 hb.import_acd("~/Downloads/aircraft_data.xlsx")
 ```
 
-This writes `aircraft_types.parquet`, refreshes the table in an existing `registry.duckdb`, and is kept on every later `hangar publish`. A copy of the source workbook and its SHA256 are recorded under `sources/acd/` and `publish/_meta/aircraft_types.json`.
+This writes `aircraft_types.parquet`, refreshes the table in an existing `registry.duckdb`, and is kept on every later `hangar publish`. A copy of the source workbook and its SHA256 are recorded under `sources/acd/` and `publish/_meta/aircraft_types.json`. If `publish/` is wiped (for example by `make clean`), the next `hangar publish` rebuilds the table from the most recently imported workbook in `sources/acd/`.
 
 Columns are snake_cased versions of the ACD's (`adg`, `tdg`, `aac`, `icao_wtc`, `mtow_lb`, ...), plus:
 
@@ -343,8 +343,11 @@ make normalize
 make publish
 
 # Clean intermediate files
-make clean
+make clean        # removes data/interim/ and data/publish/
+make clean-all    # also removes data/raw/ downloads
 ```
+
+Neither target touches `data/sources/` (your ACD workbook and type-mapping override CSVs) or `data/reference/`.
 
 ## License
 

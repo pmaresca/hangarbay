@@ -37,6 +37,6 @@ clean:  ## Remove generated files (keeps raw data)
 	find . -type d -name __pycache__ -exec rm -rf {} +
 	find . -type f -name "*.pyc" -delete
 
-clean-all: clean  ## Remove all data including raw downloads
-	rm -rf data/
+clean-all: clean  ## Remove all data including raw downloads (keeps data/sources/ and data/reference/)
+	rm -rf data/raw/ data/interim/
 

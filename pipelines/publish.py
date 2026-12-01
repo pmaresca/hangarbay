@@ -10,6 +10,7 @@ import duckdb
 import pyarrow.parquet as pq
 from rich.console import Console
 
+from pipelines.aircraft_types import restore_aircraft_types
 from pipelines.type_mapping import build_type_mapping
 
 console = Console()
@@ -463,6 +464,9 @@ def publish(
     
     if not _quiet: console.print(f"\n[bold cyan]Publishing data from {publish_dir}[/bold cyan]\n")
     
+    # Bring back aircraft_types from the saved ACD workbook if publish/ was cleaned
+    restore_aircraft_types(data_root, quiet=_quiet)
+
     # Create DuckDB
     duckdb_path = publish_dir / "registry.duckdb"
     create_duckdb(publish_dir, duckdb_path)
