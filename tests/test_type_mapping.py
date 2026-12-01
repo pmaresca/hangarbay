@@ -102,10 +102,126 @@ def test_map_make_model(maker, model, expected):
 
 
 @pytest.mark.parametrize(
+    "maker, model, expected",
+    [
+        # Cessna
+        ("CESSNA", "172S", "C172"),
+        ("TEXTRON AVIATION INC", "172S", "C172"),
+        ("CESSNA", "R172K", "C172"),                 # Hawk XP
+        ("CESSNA", "172RG", "C72R"),
+        ("CESSNA", "150M", "C150"),
+        ("CESSNA", "A150L", "A150"),                 # Aerobat
+        ("CESSNA", "152", "C152"),
+        ("CESSNA", "182T", "C182"),
+        ("TEXTRON AVIATION INC", "T182T", "C182"),
+        ("CESSNA", "TR182", "C82R"),
+        ("CESSNA", "A185F", "C185"),
+        ("CESSNA", "210-5(205)", "C205"),
+        ("CESSNA", "TU206G", "C206"),
+        ("CESSNA", "T210N", "T210"),
+        ("CESSNA", "P210N", "P210"),
+        ("CESSNA", "T310R", "C310"),
+        ("CESSNA", "T337G", "C337"),
+        ("CESSNA", "421C", "C421"),
+        ("CESSNA", "208B", "C208"),                  # exceptions still win
+        ("COLUMBIA AIRCRAFT MFG", "LC41-550FG", "COL4"),
+        ("LANCAIR COMPANY", "LC42-550FG", "COL3"),
+        # Piper
+        ("PIPER", "J3C-65", "J3"),
+        ("PIPER", "PA-18-150", "PA18"),
+        ("PIPER", "PA-18A 150", "PA18"),
+        ("PIPER", "PA-28-181", "P28A"),
+        ("PIPER", "PA-28-236", "P28B"),
+        ("PIPER", "PA-28R-201T", "P28R"),
+        ("PIPER", "PA-28RT-201", "P28T"),
+        ("PIPER", "PA-23-160", "PA23"),
+        ("PIPER", "PA-23-250", "PA27"),              # Aztec
+        ("PIPER", "PA-31-350", "PA31"),
+        ("PIPER", "PA-31T1", "PAY1"),
+        ("PIPER", "PA-32-301FT", "PA32"),
+        ("PIPER", "PA-32R-301", "P32R"),
+        ("PIPER", "PA-32RT-300T", "P32T"),
+        ("PIPER", "PA-34-200T", "PA34"),
+        ("PIPER", "PA-42-1000", "PAY4"),
+        ("PIPER", "PA 46-350P", "PA46"),
+        ("PIPER AIRCRAFT INC", "PA-46-701TP", "P46T"),
+        ("SMITH", "AEROSTAR 601P", "AEST"),
+        # Beech
+        ("BEECH", "V35B", "BE35"),
+        ("BEECH", "F33A", "BE33"),
+        ("BEECH", "35-C33A", "BE33"),
+        ("BEECH", "A36", "BE36"),
+        ("TEXTRON AVIATION INC", "G36", "BE36"),
+        ("BEECH", "B36TC", "BT36"),
+        ("BEECH", "95-B55 (T42A)", "BE55"),
+        ("BEECH", "58P", "BE58"),
+        ("BEECH", "B-60", "BE60"),
+        ("BEECH", "C23", "BE23"),
+        ("BEECH", "C24R", "BE24"),
+        ("BEECH", "D18S", "BE18"),
+        ("BEECH", "65-A90-1", "BE9L"),
+        ("BEECH", "C90A", "BE9L"),                   # exceptions still win
+        # Others
+        ("MOONEY", "M20J", "M20P"),
+        ("MOONEY AIRCRAFT CORP.", "M20K", "M20T"),
+        ("CIRRUS DESIGN CORP", "SR22T", "S22T"),
+        ("CIRRUS DESIGN CORP", "SR22", "SR22"),
+        ("DIAMOND AIRCRAFT IND INC", "DA 40 NG", "DA40"),
+        ("DIAMOND AIRCRAFT IND INC", "DA20-C1", "DV20"),
+        ("MAULE", "MXT-7-180A", "MT7"),
+        ("MAULE", "M-5-235C", "M5"),
+        ("AERONCA", "7AC", "CH7A"),
+        ("AMERICAN CHAMPION AIRCRAFT", "7GCBC", "CH7B"),
+        ("AMERICAN CHAMPION AIRCRAFT", "8KCAB", "BL8"),
+        ("BELLANCA", "17-30A", "BL17"),
+        ("AERONCA", "11AC", "AR11"),
+        ("SILVAIRE", "LUSCOMBE 8A", "L8"),
+        ("TAYLORCRAFT", "BC12-D", "TAYB"),
+        ("STINSON", "108-3", "S108"),
+        ("ENGINEERING & RESEARCH", "ERCOUPE 415-C", "ERCO"),
+        ("TEMCO", "GC-1B", "GC1"),
+        ("RYAN", "NAVION A", "NAVI"),
+        ("NORTH AMERICAN", "SNJ-5", "T6"),
+        ("CANADIAN CAR & FOUNDRY", "HARVARD MK IV", "T6"),
+        ("NORTH AMERICAN", "T-28B", "T28"),
+        ("NORTH AMERICAN/AERO CLASSICS", "P-51D", "P51"),
+        ("GRUMMAN AMERICAN AVN. CORP.", "AA-5B", "AA5"),
+        ("GULFSTREAM AMERICAN CORP", "AA-5A", "AA5"),
+        ("AMERICAN GENERAL ACFT CORP", "AG5B", "AA5"),
+        ("GRUMMAN ACFT ENG COR-SCHWEIZER", "G-164B", "G164"),
+        ("AVIAT AIRCRAFT INC", "A-1C-180", "HUSK"),
+        ("COMPAGNIE DAHER", "TBM 700", "TBM7"),
+        ("SOCATA", "TB-20 TRINIDAD", "TB20"),
+        ("AIR TRACTOR INC", "AT-802A", "AT8T"),
+        ("AIR TRACTOR INC", "AT-502B", "AT5T"),
+        ("AIR TRACTOR INC", "AT-401", "AT3P"),
+        ("QUEST AIRCRAFT COMPANY LLC", "KODIAK 100", "KODI"),
+        ("ROCKWELL INTERNATIONAL", "112TC", "AC11"),
+        ("AERO COMMANDER", "500-B", "AC50"),
+        ("CONSOLIDATED AERONAUTICS INC.", "LAKE LA-4-200", "LA4"),
+        ("ICON AIRCRAFT INC", "A5", "A5"),
+        ("FLIGHT DESIGN GMBH", "CTSW", "FDCT"),
+        ("CZECH SPORT AIRCRAFT AS", "PIPER SPORT", "CRUZ"),
+        ("VANS AIRCRAFT INC", "RV-12IS", "RV12"),
+        ("PIAGGIO AERO INDUSTRIES SPA", "P180 AVANTI II", "P180"),
+        ("MITSUBISHI", "MU-2B-60", "MU2"),
+        ("DEHAVILLAND", "DHC-2 MK. I(L20A)", "DHC2"),
+        ("DEHAVILLAND", "DHC-3", "DHC3"),
+    ],
+)
+def test_map_general_aviation(maker, model, expected):
+    assert map_make_model(maker, model) == expected
+
+
+@pytest.mark.parametrize(
     "maker, model",
     [
-        ("CESSNA", "172S"),               # piston GA: deliberately unmapped
-        ("PIPER", "PA-28-181"),
+        ("ROBINSON HELICOPTER COMPANY", "R44 II"),   # helicopters aren't in the ACD
+        ("BOEING", "E75"),                # Stearman (Boeing-built), not an Embraer 175
+        ("NORTH AMERICAN ROCKWELL GROUP", "T-2C"),   # Buckeye jet, not a T-6
+        ("SMITH", "600"),                 # Aerostar rule needs the AEROSTAR prefix
+        ("TAYLORCRAFT", "DCO-65"),        # military L-2, not a BC-series
+        ("CESSNA", "305A"),               # L-19 Bird Dog
         ("BOEING", "727-25"),             # old 2-digit customer code; must not read as 727-200
         ("SHORT BROS", "SD3-60 SHERPA"),
         ("AIRBUS HELICOPTERS INC", "EC130 T2"),
@@ -122,7 +238,8 @@ def test_maker_groups():
     assert maker_groups("TEXTRON AVIATION INC") == {"CESSNA", "BEECH"}
     assert maker_groups("AIRBUS S A S") == {"AIRBUS"}
     assert maker_groups("YABORA INDUSTRIA AERONAUTICA S") == {"EMBRAER"}
-    assert maker_groups("PIPER") == frozenset()
+    assert maker_groups("PIPER") == {"PIPER", "AEROSTAR"}
+    assert maker_groups("ROBINSON HELICOPTER COMPANY") == frozenset()
     assert maker_groups(None) == frozenset()
 
 
@@ -192,8 +309,8 @@ def test_wildcard_maker_group(tmp_path):
 def test_build_mapping_frame_keeps_only_matches():
     make_model = pd.DataFrame({
         "mfr_mdl_code": ["1", "2", "3"],
-        "maker": ["BOEING", "CESSNA", "AIRBUS"],
-        "model": ["737-8H4", "172S", "A321-271NX"],
+        "maker": ["BOEING", "ROBINSON HELICOPTER COMPANY", "AIRBUS"],
+        "model": ["737-8H4", "R44 II", "A321-271NX"],
     })
     out = build_mapping_frame(make_model, TypeMapper())
     assert out.to_dict("records") == [
@@ -207,7 +324,7 @@ def test_build_type_mapping_creates_aircraft_sized(tmp_path):
     conn.execute("""
         CREATE TABLE aircraft_make_model AS SELECT * FROM (VALUES
             ('A1', 'AIRBUS', 'A321-271NX', '5'),
-            ('C1', 'CESSNA', '172S', '1')
+            ('C1', 'ROBINSON HELICOPTER COMPANY', 'R44 II', '1')
         ) t(mfr_mdl_code, maker, model, engine_type)
     """)
     conn.execute("""

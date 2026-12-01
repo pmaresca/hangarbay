@@ -274,7 +274,7 @@ hangar sql "SELECT n_number, model, icao_code, icao_code_letter, adg, wingspan_m
 
 `n_number` is stored without the leading `N`.
 
-Coverage targets airline, regional and business types (about 79% of turbine aircraft in the registry); most piston GA and homebuilt aircraft are left unmapped. `match_source` and `match_rule` show how each row was matched.
+Coverage targets the types in the FAA Aircraft Characteristics Database: airline, regional and business aircraft plus the common certificated GA, ag and warbird families (Cessna, Piper, Beech, Mooney, Cirrus, Diamond, Air Tractor, ...). With the December 2026 registry, about 64% of all registered aircraft and 76% of fixed-wing aircraft get a size. Helicopters, gliders, balloons, drones and most homebuilts aren't in the ACD and stay unsized, as do a few certificated types it leaves out (Piper J-3 Cub, Cessna 337, Maule M-7). `match_source` and `match_rule` show how each row was matched.
 
 Matching runs in this order, first hit wins:
 
