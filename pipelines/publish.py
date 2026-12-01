@@ -10,8 +10,9 @@ import duckdb
 import pyarrow.parquet as pq
 from rich.console import Console
 
-from pipelines.aircraft_types import restore_aircraft_types
-from pipelines.type_mapping import build_type_mapping
+# pipelines.aircraft_types and pipelines.type_mapping are imported inside the functions
+# that use them: they import the hangarbay package, whose api module imports this one,
+# so importing them here breaks `python -m pipelines.publish` with a circular import.
 
 console = Console()
 # Global quiet flag
@@ -239,6 +240,8 @@ def create_duckdb(publish_dir: Path, duckdb_path: Path) -> None:
     if not _quiet: console.print(f"[green]✓ Created indexes[/green]")
 
     # Registry make/model -> ICAO type designator, and aircraft_sized when aircraft_types exists
+    from pipelines.type_mapping import build_type_mapping
+
     build_type_mapping(conn, publish_dir.parent, quiet=_quiet)
     
     # Show some stats
@@ -465,6 +468,8 @@ def publish(
     if not _quiet: console.print(f"\n[bold cyan]Publishing data from {publish_dir}[/bold cyan]\n")
     
     # Bring back aircraft_types from the saved ACD workbook if publish/ was cleaned
+    from pipelines.aircraft_types import restore_aircraft_types
+
     restore_aircraft_types(data_root, quiet=_quiet)
 
     # Create DuckDB
