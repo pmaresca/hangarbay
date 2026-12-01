@@ -17,6 +17,7 @@ build/
 data/raw/
 data/interim/
 data/publish/
+data/sources/
 
 .PLANNING.md
 docs/.STATUS.md

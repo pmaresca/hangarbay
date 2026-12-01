@@ -51,7 +51,22 @@ def create_duckdb(publish_dir: Path, duckdb_path: Path) -> None:
         
         row_count = conn.execute(f"SELECT COUNT(*) FROM {table_name}").fetchone()[0]
         if not _quiet: console.print(f"[green]✓ Loaded {table_name}: {row_count:,} rows[/green]")
-    
+
+    # Optional tables imported outside the registry pipeline (no warning when absent)
+    optional_tables = ["aircraft_types"]  # from `hangar import-acd`
+
+    for table_name in optional_tables:
+        parquet_file = publish_dir / f"{table_name}.parquet"
+        if not parquet_file.exists():
+            continue
+
+        conn.execute(f"""
+            CREATE TABLE {table_name} AS
+            SELECT * FROM read_parquet('{parquet_file}')
+        """)
+        row_count = conn.execute(f"SELECT COUNT(*) FROM {table_name}").fetchone()[0]
+        if not _quiet: console.print(f"[green]✓ Loaded {table_name}: {row_count:,} rows[/green]")
+
     # Create owners_summary materialized view
     if not _quiet: console.print(f"[cyan]Creating owners_summary view...[/cyan]")
     
@@ -211,7 +226,13 @@ def create_duckdb(publish_dir: Path, duckdb_path: Path) -> None:
     # Index on codes for joins
     conn.execute("CREATE INDEX idx_aircraft_mfr_mdl_code ON aircraft(mfr_mdl_code)")
     conn.execute("CREATE INDEX idx_aircraft_engine_code ON aircraft(engine_code)")
-    
+
+    has_aircraft_types = conn.execute(
+        "SELECT COUNT(*) FROM duckdb_tables() WHERE table_name = 'aircraft_types'"
+    ).fetchone()[0]
+    if has_aircraft_types:
+        conn.execute("CREATE INDEX idx_aircraft_types_icao_code ON aircraft_types(icao_code)")
+
     if not _quiet: console.print(f"[green]✓ Created indexes[/green]")
     
     # Show some stats

@@ -16,6 +16,7 @@ __version__ = "0.5.1"
 from hangarbay.api import (
     fleet,
     get_connection,
+    import_acd,
     list_tables,
     load_data,
     query,
@@ -33,6 +34,7 @@ __all__ = [
     "sync_data",
     "update",
     "status",
+    "import_acd",
     # Query functions
     "search",
     "fleet",

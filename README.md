@@ -190,6 +190,37 @@ hangar sql "SELECT * FROM status_codes LIMIT 3" --output-format csv
 - **airworthiness_classes** - Airworthiness certificate class lookups  
 - **owner_types** - Owner type code lookups
 
+**Optional Tables:**
+- **aircraft_types** - FAA Aircraft Characteristics Database, keyed by ICAO type designator (see below)
+
+### Aircraft characteristics (ICAO type, size and design groups)
+
+The registry describes aircraft by FAA make/model text (`AIRBUS A321-211`). It doesn't carry ICAO type designators or dimensions. The FAA's [Aircraft Characteristics Database](https://www.faa.gov/airports/engineering/aircraft_char_database/) (ACD) fills that in for about 390 common types: wingspan, length, tail height, MTOW, approach category (AAC), Airplane Design Group (ADG), Taxiway Design Group (TDG) and wake categories.
+
+The ACD's download link changes between releases, so download the .xlsx from the FAA page and import it:
+
+```bash
+hangar import-acd ~/Downloads/aircraft_data.xlsx
+```
+
+```python
+hb.import_acd("~/Downloads/aircraft_data.xlsx")
+```
+
+This writes `aircraft_types.parquet`, refreshes the table in an existing `registry.duckdb`, and is kept on every later `hangar publish`. A copy of the source workbook and its SHA256 are recorded under `sources/acd/` and `publish/_meta/aircraft_types.json`.
+
+Columns are snake_cased versions of the ACD's (`adg`, `tdg`, `aac`, `icao_wtc`, `mtow_lb`, ...), plus:
+
+- **wingspan_ft** - the with-winglets/sharklets span when the ACD has one, otherwise the without
+- **wingspan_m** - the same in metres
+- **icao_code_letter** - ICAO aerodrome reference code letter (A-F) derived from wingspan. ADG is the FAA equivalent, but it also considers tail height, so the two can differ for a few types.
+
+```bash
+hangar sql "SELECT icao_code, model_faa, adg, icao_code_letter, wingspan_m FROM aircraft_types WHERE icao_code IN ('A321', 'B738', 'B77W')"
+```
+
+Linking registry aircraft to `aircraft_types` needs a make/model → ICAO type mapping, which is planned.
+
 ## Data quality
 
 - **Type safety**: PyArrow schemas enforce correct data types (dates, integers, strings)

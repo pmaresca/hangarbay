@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- Optional `aircraft_types` table from the FAA Aircraft Characteristics Database (ACD), keyed by ICAO type designator: dimensions, MTOW, AAC, ADG, TDG and wake categories
+- `hangar import-acd <xlsx>` command and `hb.import_acd()` to import a downloaded ACD workbook; refreshes an existing `registry.duckdb` in place and records source SHA256 in `publish/_meta/aircraft_types.json`
+- Derived `wingspan_ft`, `wingspan_m` and `icao_code_letter` (ICAO aerodrome reference code letter, A-F) columns
+- `openpyxl` dependency for reading the ACD workbook
+
 ## [0.5.1] - 2026-11-15
 
 ### Added

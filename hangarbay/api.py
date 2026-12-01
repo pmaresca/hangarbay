@@ -305,6 +305,32 @@ def query(sql: str, skip_age_check: bool = False) -> pd.DataFrame:
     return df
 
 
+def import_acd(xlsx_path: str | Path, quiet: bool = False) -> Path:
+    """Import the FAA Aircraft Characteristics Database (ACD) as `aircraft_types`.
+
+    Download the workbook from
+    https://www.faa.gov/airports/engineering/aircraft_char_database/ first.
+    The table is keyed by ICAO type designator and adds a derived
+    `icao_code_letter` (ICAO aerodrome reference code letter, A-F, from wingspan).
+
+    Args:
+        xlsx_path: Path to the downloaded ACD .xlsx file
+        quiet: Suppress progress output
+
+    Returns:
+        Path to the written aircraft_types.parquet
+
+    Example:
+        >>> import hangarbay as hb
+        >>> hb.import_acd("~/Downloads/aircraft_data.xlsx")
+        >>> hb.query("SELECT icao_code, adg, icao_code_letter FROM aircraft_types")
+    """
+    from pipelines.aircraft_types import import_acd as import_acd_pipeline
+
+    data_dir = config.ensure_data_dir()
+    return import_acd_pipeline(Path(xlsx_path), data_root=data_dir, quiet=quiet)
+
+
 def get_connection(read_only: bool = True) -> duckdb.DuckDBPyConnection:
     """Get a DuckDB connection to the aircraft database.
     

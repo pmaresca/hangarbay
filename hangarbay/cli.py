@@ -143,6 +143,30 @@ def update(
         raise typer.Exit(code=1)
 
 
+@app.command("import-acd")
+def import_acd(
+    xlsx_path: Path = typer.Argument(..., help="Path to the FAA ACD .xlsx workbook"),
+    data_root: Path = typer.Option(Path("data"), help="Root data directory"),
+):
+    """Import the FAA Aircraft Characteristics Database as the aircraft_types table.
+
+    Download the workbook from
+    https://www.faa.gov/airports/engineering/aircraft_char_database/
+    """
+    from pipelines.aircraft_types import import_acd as import_acd_pipeline
+
+    try:
+        parquet_path = import_acd_pipeline(xlsx_path, data_root=data_root)
+        console.print(f"[green]Import complete: {parquet_path}[/green]")
+        console.print(
+            "[cyan]Try:[/cyan] hangar sql \"SELECT icao_code, model_faa, adg, icao_code_letter "
+            "FROM aircraft_types WHERE icao_code IN ('A321', 'B738')\""
+        )
+    except Exception as e:
+        console.print(f"[red]Error: {e}[/red]")
+        raise typer.Exit(code=1)
+
+
 @app.command()
 def status(
     data_root: Path = typer.Option(Path("data"), help="Root data directory"),

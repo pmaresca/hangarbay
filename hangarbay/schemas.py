@@ -76,6 +76,57 @@ engines_schema = pa.schema([
     ("cylinders", pa.int32()),
 ])
 
+# Optional: FAA Aircraft Characteristics Database (ACD), keyed by ICAO type designator.
+# Loaded separately via `hangar import-acd`; see hangarbay/aircraft_types.py.
+aircraft_types_schema = pa.schema([
+    ("icao_code", pa.string()),
+    ("faa_designator", pa.string()),
+    ("manufacturer", pa.string()),
+    ("model_faa", pa.string()),
+    ("model_bada", pa.string()),
+    ("engine_class", pa.string()),
+    ("num_engines", pa.int32()),
+    ("aac", pa.string()),
+    ("aac_min", pa.string()),
+    ("aac_max", pa.string()),
+    ("adg", pa.string()),
+    ("tdg", pa.string()),
+    ("approach_speed_kt", pa.float64()),
+    ("approach_speed_min_kt", pa.float64()),
+    ("approach_speed_max_kt", pa.float64()),
+    ("wingspan_ft_without_winglets", pa.float64()),
+    ("wingspan_ft_with_winglets", pa.float64()),
+    ("length_ft", pa.float64()),
+    ("tail_height_ft", pa.float64()),
+    ("wheelbase_ft", pa.float64()),
+    ("cockpit_to_main_gear_ft", pa.float64()),
+    ("main_gear_width_ft", pa.float64()),
+    ("mtow_lb", pa.float64()),
+    ("malw_lb", pa.float64()),
+    ("main_gear_config", pa.string()),
+    ("icao_wtc", pa.string()),
+    ("parking_area_ft2", pa.float64()),
+    ("aircraft_class", pa.string()),
+    ("faa_weight_class", pa.string()),
+    ("cwt", pa.string()),
+    ("wake_category_1_5", pa.string()),
+    ("wake_category_2_appx_a", pa.string()),
+    ("wake_category_2_appx_b", pa.string()),
+    ("rotor_diameter_ft", pa.float64()),
+    ("srs", pa.string()),
+    ("lahso_group", pa.int32()),
+    ("in_faa_registry", pa.bool_()),
+    ("registration_count", pa.int32()),
+    ("remarks", pa.string()),
+    ("last_update", pa.date32()),
+    ("tmfs_operations", pa.int64()),
+    ("tmfs_fiscal_year", pa.int32()),
+    # Derived
+    ("wingspan_ft", pa.float64()),
+    ("wingspan_m", pa.float64()),
+    ("icao_code_letter", pa.string()),
+])
+
 # Optional: deregistrations
 deregistrations_schema = pa.schema([
     ("n_number", pa.string()),
@@ -101,6 +152,7 @@ SCHEMAS = {
     "owners": owners_schema,
     "aircraft_make_model": aircraft_make_model_schema,
     "engines": engines_schema,
+    "aircraft_types": aircraft_types_schema,
     "deregistrations": deregistrations_schema,
     "owners_summary": owners_summary_schema,
 }
