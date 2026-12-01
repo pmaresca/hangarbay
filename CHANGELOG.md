@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `openpyxl` dependency for reading the ACD workbook
 - `make_model_icao` table mapping registry make/model codes to ICAO type designators, built on every publish from ordered rules (`hangarbay/type_mapping.py`) plus a seed exceptions CSV, with optional user overrides in `data/sources/icao_type_overrides.csv`
 - `aircraft_sized` view joining registry aircraft to `aircraft_types` (ICAO code letter, ADG, TDG, wingspan, MTOW) when the ACD has been imported
+- CL-600-2C11 (CRJ550) maps to CRJ7, as Wikipedia's designator list files it with IATA CR7
 - `hangar map-types` command to rebuild the mapping in an existing database and report coverage
 - `iata_aircraft_types` table mapping IATA equipment codes to ICAO designators (many-to-many: group codes such as `32S` and `CRJ` cover several types), from a sourced seed CSV plus optional overrides in `data/sources/iata_icao_overrides.csv`
 - `iata_type_sizes` view: one row per IATA code with its ICAO code letter / ADG when unambiguous, and min/max ranges otherwise

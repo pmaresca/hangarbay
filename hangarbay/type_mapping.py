@@ -183,12 +183,13 @@ RULES: list[Rule] = [
     _rule("embraer_110", "EMBRAER", r"EMB-110[A-Z0-9]*", "E110"),
 
     # ---- Bombardier / Canadair / de Havilland Canada / Learjet ----
-    _rule("bombardier_cl600", "BOMBARDIER", r"CL-600-(1A11|2A12|2B16|2B19|2C10|2D15|2D24|2E25)(?:\s?\(.*)?",
+    _rule("bombardier_cl600", "BOMBARDIER", r"CL-600-(1A11|2A12|2B16|2B19|2C10|2C11|2D15|2D24|2E25)(?:\s?\(.*)?",
           _lookup({
               "1A11": "CL60", "2A12": "CL60", "2B16": "CL60",   # Challenger 600/601/604/605/650
               "2B19": "CRJ2",                                   # CRJ100/200/440
               "2C10": "CRJ7",                                   # CRJ700
-              # 2C11 (CRJ550) left unmapped until its designator is confirmed in Doc 8643
+              # CRJ550: a CRJ700 re-certified for 50 seats; listed under CRJ7 / IATA CR7
+              "2C11": "CRJ7",
               "2D15": "CRJ9", "2D24": "CRJ9",                   # CRJ705, CRJ900
               "2E25": "CRJX",                                   # CRJ1000
           })),

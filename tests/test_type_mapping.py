@@ -63,6 +63,7 @@ from pipelines.type_mapping import build_mapping_frame, build_type_mapping
         ("EMBRAER", "EMB-145LR", "E145"),
         ("BOMBARDIER INC", "CL-600-2B19", "CRJ2"),
         ("BOMBARDIER INC", "CL-600-2C10", "CRJ7"),
+        ("BOMBARDIER INC", "CL-600-2C11", "CRJ7"),     # CRJ550
         ("BOMBARDIER INC", "CL-600-2D24", "CRJ9"),
         ("BOMBARDIER INC", "DHC-8-402", "DH8D"),
         ("ATR", "ATR72-212A", "AT76"),
@@ -106,7 +107,6 @@ def test_map_make_model(maker, model, expected):
         ("CESSNA", "172S"),               # piston GA: deliberately unmapped
         ("PIPER", "PA-28-181"),
         ("BOEING", "727-25"),             # old 2-digit customer code; must not read as 727-200
-        ("BOMBARDIER INC", "CL-600-2C11"),  # CRJ550: designator not yet confirmed
         ("SHORT BROS", "SD3-60 SHERPA"),
         ("AIRBUS HELICOPTERS INC", "EC130 T2"),
         ("UNKNOWN MAKER", "737-8H4"),     # rules only apply within maker groups
@@ -152,7 +152,7 @@ def test_overrides_beat_exceptions(tmp_path):
     overrides = tmp_path / "icao_type_overrides.csv"
     overrides.write_text(
         "maker_group,model,icao_code,note\n"
-        "BOMBARDIER,CL-600-2C11,CRJ5,local decision\n"
+        "BOMBARDIER,CL-600-2C11,CRJ5,local decision\n"  # overrides the CRJ7 rule
         "CESSNA,525,C25M,M2 fleet\n"
     )
     mapper = TypeMapper(overrides_path=overrides)
