@@ -55,6 +55,9 @@ hangar fetch      # Download FAA data
 hangar normalize  # Parse to typed Parquet tables
 hangar publish    # Build DuckDB + SQLite FTS indexes
 
+# Optional: add ICAO type, size and design groups (see below)
+hangar import-acd ~/Downloads/aircraft_data.xlsx
+
 # Check data status and age
 hangar status
 
@@ -70,6 +73,7 @@ Hangarbay downloads FAA aircraft registration data, normalizes it into typed tab
 - **307K+ aircraft registrations** with owner and address information
 - **93K+ make/model references** (Cessna, Piper, Boeing, etc.)
 - **4,700+ engine specifications** (horsepower, type, manufacturer)
+- **ICAO type designators and size classes** (ICAO code letter, ADG) by tail number or IATA equipment code, via the optional FAA Aircraft Characteristics Database
 - **DuckDB** for analytical SQL queries (sub-second on 300K+ rows)
 - **SQLite FTS5** for full-text search by owner name or address
 - **Parquet** files for efficient columnar storage
@@ -190,8 +194,14 @@ hangar sql "SELECT * FROM status_codes LIMIT 3" --output-format csv
 - **airworthiness_classes** - Airworthiness certificate class lookups  
 - **owner_types** - Owner type code lookups
 
-**Optional Tables:**
+**Type Mapping Tables (built on every publish):**
+- **make_model_icao** - Registry make/model → ICAO type designator
+- **iata_aircraft_types** - IATA equipment code → ICAO type designator
+
+**Optional Tables and Views (need `hangar import-acd`):**
 - **aircraft_types** - FAA Aircraft Characteristics Database, keyed by ICAO type designator (see below)
+- **aircraft_sized** - Registry aircraft with ICAO type, code letter, ADG and dimensions, by tail number
+- **iata_type_sizes** - IATA equipment codes rolled up to a size (or a size range for group codes)
 
 ### Aircraft characteristics (ICAO type, size and design groups)
 
@@ -292,11 +302,18 @@ FAA Data (MASTER, ACFTREF, ENGINE)
 Raw Text Files (275 MB)
     ↓ normalize (PyArrow type casting)
 Typed Parquet Tables (36 MB)
-    ↓ publish (indexing)
+    ↓ publish (indexing + make/model and IATA → ICAO type mapping)
 DuckDB (106 MB) + SQLite FTS (55 MB)
     ↓ query
 CLI / Python API
+
+FAA Aircraft Characteristics Database (.xlsx, optional)
+    ↓ import-acd (SHA256 recorded)
+aircraft_types.parquet → aircraft_types table
+    → aircraft_sized and iata_type_sizes views
 ```
+
+`hangar map-types` rebuilds just the type mapping (after editing override CSVs) without a full publish.
 
 ## Development
 
