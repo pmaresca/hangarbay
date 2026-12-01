@@ -158,7 +158,11 @@ def search(n_number: str, skip_age_check: bool = False) -> pd.DataFrame:
         skip_age_check: Skip data age warning
     
     Returns:
-        DataFrame with aircraft and owner information
+        DataFrame with aircraft and owner information, plus the aircraft's ICAO type
+        (icao_code), the IATA codes for that type (iata_codes; iata_group_codes for
+        codes that also cover other types) and, once aircraft_types is imported, its
+        size (icao_code_letter, adg, tdg, icao_wtc, wingspan_ft/_m, length_ft,
+        tail_height_ft, mtow_lb).
     
     Example:
         >>> import hangarbay as hb
@@ -176,32 +180,33 @@ def search(n_number: str, skip_age_check: bool = False) -> pd.DataFrame:
     data_dir = config.get_data_dir()
     db_path = data_dir / "publish" / "registry.duckdb"
     
+    from hangarbay.type_info import search_type_columns, type_info_sql
+
     conn = duckdb.connect(str(db_path), read_only=True)
-    
-    query = """
-        SELECT 
-            a.*,
-            o.owner_name,
-            o.city,
-            o.state,
-            o.zip,
-            o.address
-        FROM aircraft_decoded a
-        LEFT JOIN owners_clean o ON a.n_number = o.n_number
-        WHERE UPPER(a.n_number) = UPPER(?)
-    """
-    
-    df = conn.execute(query, [n_number]).fetchdf()
-    conn.close()
-    
-    return df
+    try:
+        info = type_info_sql(conn)
+        columns = [
+            "a.*", "o.owner_name", "o.city", "o.state", "o.zip", "o.address",
+        ] + search_type_columns(info)
+        query = (
+            f"SELECT {', '.join(columns)}\n"
+            "FROM aircraft_decoded a\n"
+            "LEFT JOIN owners_clean o ON a.n_number = o.n_number\n"
+            + "\n".join(info.joins)
+            + "\nWHERE UPPER(a.n_number) = UPPER(?)"
+        )
+        return conn.execute(query, [n_number]).fetchdf()
+    finally:
+        conn.close()
 
 
 def fleet(
     owner: str,
     state: Optional[str] = None,
     limit: int = 0,
-    skip_age_check: bool = False
+    skip_age_check: bool = False,
+    size: Optional[str | list[str]] = None,
+    iata: Optional[str | list[str]] = None,
 ) -> pd.DataFrame:
     """Find all aircraft owned by a person or company.
     
@@ -210,16 +215,24 @@ def fleet(
         state: Optional state filter (e.g., "CA", "TX")
         limit: Maximum number of results (0 for unlimited)
         skip_age_check: Skip data age warning
+        size: ICAO code letter(s) to keep: "C", "C,D", "C-E" or a list.
+            Needs the aircraft_types table (see import_acd).
+        iata: IATA aircraft type code(s) to keep, e.g. "32B" or ["32S", "7M8"].
     
     Returns:
-        DataFrame with aircraft fleet information
+        DataFrame with aircraft fleet information. Includes icao_code, and
+        icao_code_letter / adg once aircraft_types is imported.
     
     Example:
         >>> import hangarbay as hb
         >>> df = hb.fleet("United Airlines")
         >>> df = hb.fleet("LAPD|Los Angeles Police", state="CA")
         >>> df = hb.fleet("Delta", limit=10)
+        >>> df = hb.fleet("Delta", size="E-F")
+        >>> df = hb.fleet("Delta", iata="32B,7M8")
     """
+    from hangarbay.fleet_query import build_fleet_query
+
     _ensure_data()
     _warn_if_stale(skip_age_check)
     
@@ -227,48 +240,13 @@ def fleet(
     db_path = data_dir / "publish" / "registry.duckdb"
     
     conn = duckdb.connect(str(db_path), read_only=True)
-    
-    # Split on pipe for OR logic
-    search_terms = [term.strip() for term in owner.split('|')]
-    
-    # Build query
-    query = """
-        SELECT 
-            a.n_number,
-            a.maker,
-            a.model,
-            a.year_mfr,
-            a.reg_status,
-            o.owner_name,
-            o.city,
-            o.state
-        FROM aircraft_decoded a
-        JOIN owners_clean o ON a.n_number = o.n_number
-        WHERE (
-    """
-    
-    like_conditions = []
-    params = []
-    for term in search_terms:
-        like_conditions.append("LOWER(o.owner_name) LIKE LOWER(?)")
-        params.append(f"%{term}%")
-    
-    query += " OR ".join(like_conditions)
-    query += ")"
-    
-    if state:
-        query += " AND UPPER(o.state) = UPPER(?)"
-        params.append(state)
-    
-    query += " ORDER BY a.n_number"
-    
-    if limit > 0:
-        query += f" LIMIT {limit}"
-    
-    df = conn.execute(query, params).fetchdf()
-    conn.close()
-    
-    return df
+    try:
+        sql, params = build_fleet_query(
+            conn, owner, state=state, size=size, iata=iata, limit=limit
+        )
+        return conn.execute(sql, params).fetchdf()
+    finally:
+        conn.close()
 
 
 def query(sql: str, skip_age_check: bool = False) -> pd.DataFrame:

@@ -313,6 +313,71 @@ def sql(
         raise typer.Exit(code=1)
 
 
+def _type_detail_rows(row, type_info) -> list[tuple[str, str]]:
+    """Rows for ICAO type, IATA codes and size in `hangar search` output."""
+    def val(col):
+        v = row.get(col) if hasattr(row, "get") else None
+        return None if v is None or pd.isna(v) or v == "" else v
+
+    def fmt_num(v, unit, decimals=1):
+        text = f"{v:,.{decimals}f}"
+        if decimals:
+            text = text.rstrip("0").rstrip(".")  # 146.0 -> 146
+        return f"{text} {unit}"
+
+    rows = []
+    if not type_info.has_mapping:
+        return rows
+    icao = val("icao_code")
+    if icao is None:
+        rows.append(("ICAO Type:", "[dim]not mapped (see 'hangar map-types')[/dim]"))
+        return rows
+    rows.append(("ICAO Type:", str(icao)))
+
+    if type_info.has_iata:
+        specific, groups = val("iata_codes"), val("iata_group_codes")
+        if specific or groups:
+            parts = []
+            if specific:
+                parts.append(specific.replace(",", ", "))
+            if groups:
+                parts.append(f"[dim]group codes: {groups.replace(',', ', ')}[/dim]")
+            rows.append(("IATA Codes:", "  ".join(parts)))
+        else:
+            rows.append(("IATA Codes:", "[dim]none known[/dim]"))
+
+    if not type_info.has_types:
+        rows.append(("Size:", "[dim]import the FAA ACD for size ('hangar import-acd')[/dim]"))
+        return rows
+    if val("icao_code_letter") is None and val("adg") is None:
+        rows.append(("Size:", f"[dim]{icao} isn't in the FAA ACD[/dim]"))
+        return rows
+
+    size = []
+    if val("icao_code_letter"):
+        size.append(f"ICAO code {row['icao_code_letter']}")
+    if val("adg"):
+        size.append(f"ADG {row['adg']}")
+    if val("tdg"):
+        size.append(f"TDG {row['tdg']}")
+    if val("icao_wtc"):
+        size.append(f"wake {row['icao_wtc']}")
+    rows.append(("Size:", ", ".join(size)))
+
+    if val("wingspan_ft") is not None:
+        span = fmt_num(row["wingspan_ft"], "ft")
+        if val("wingspan_m") is not None:
+            span += f" ({fmt_num(row['wingspan_m'], 'm')})"
+        rows.append(("Wingspan:", span))
+    if val("length_ft") is not None:
+        rows.append(("Length:", fmt_num(row["length_ft"], "ft")))
+    if val("tail_height_ft") is not None:
+        rows.append(("Tail Height:", fmt_num(row["tail_height_ft"], "ft")))
+    if val("mtow_lb") is not None:
+        rows.append(("MTOW:", fmt_num(row["mtow_lb"], "lb", 0)))
+    return rows
+
+
 @app.command()
 def search(
     n_number: str,
@@ -336,9 +401,13 @@ def search(
             search_term = search_term[1:]
         
         conn = duckdb.connect(str(database), read_only=True)
+
+        from hangarbay.type_info import search_type_columns, type_info_sql
+        type_info = type_info_sql(conn)
+        type_columns = "".join(f",\n            {c}" for c in search_type_columns(type_info))
         
-        # Get aircraft info with make/model
-        query = """
+        # Get aircraft info with make/model, ICAO type, IATA codes and size
+        query = f"""
         SELECT 
             a.n_number,
             a.serial_no,
@@ -351,10 +420,11 @@ def search(
             r.reg_type,
             r.cert_issue_date,
             a.mode_s_code,
-            a.mode_s_code_hex
+            a.mode_s_code_hex{type_columns}
         FROM aircraft a
-        LEFT JOIN aircraft_make_model m USING(mfr_mdl_code)
-        LEFT JOIN registrations r USING(n_number)
+        LEFT JOIN aircraft_make_model m ON m.mfr_mdl_code = a.mfr_mdl_code
+        LEFT JOIN registrations r ON r.n_number = a.n_number
+        {chr(10).join(type_info.joins)}
         WHERE UPPER(a.n_number) = ?
         """
         
@@ -527,6 +597,9 @@ def search(
             if make_model:
                 details.add_row("Make & Model:", " ".join(make_model))
         
+        for label, value in _type_detail_rows(row, type_info):
+            details.add_row(label, value)
+        
         if pd.notna(row['year_mfr']):
             details.add_row("Year Manufactured:", str(int(row['year_mfr'])))
         
@@ -572,6 +645,13 @@ def fleet(
     state: Optional[str] = typer.Option(None, "--state", help="Filter by state (e.g., CA, TX)"),
     export: Optional[Path] = typer.Option(None, "--export", help="Export results to CSV file"),
     limit: int = typer.Option(0, "--limit", help="Limit results (0 for all, default: unlimited)"),
+    size: Optional[str] = typer.Option(
+        None, "--size",
+        help="ICAO code letter(s): C, C,D or C-E (needs 'hangar import-acd')",
+    ),
+    iata: Optional[str] = typer.Option(
+        None, "--iata", help="IATA aircraft type code(s), e.g. 32B or 32S,7M8",
+    ),
     skip_age_check: bool = typer.Option(False, "--skip-age-check", help="Skip data age warning"),
 ):
     """Find all aircraft owned by a person or company.
@@ -584,6 +664,10 @@ def fleet(
       hangar fleet "United|Delta|American"        # Any of the three
       hangar fleet "LAPD" --state CA
       hangar fleet "Boeing" --export boeing_fleet.csv
+      hangar fleet "Delta" --size E-F             # ICAO code letter E or F
+      hangar fleet "Delta" --iata 32B,7M8         # A321 or 737 MAX 8
+
+    --size and --iata only match aircraft whose make/model maps to an ICAO type.
     """
     import duckdb
     
@@ -598,53 +682,27 @@ def fleet(
     try:
         conn = duckdb.connect(str(database), read_only=True)
         
-        # Split on pipe for OR logic
-        search_terms = [term.strip() for term in owner.split('|')]
-        
-        # Build query with multiple LIKE conditions for OR
-        query = """
-        SELECT 
-            a.n_number,
-            a.maker,
-            a.model,
-            a.year_mfr,
-            a.reg_status,
-            o.owner_name,
-            o.city,
-            o.state
-        FROM aircraft_decoded a
-        JOIN owners_clean o ON a.n_number = o.n_number
-        WHERE (
-        """
-        
-        # Add LIKE condition for each search term
-        like_conditions = []
-        params = []
-        for term in search_terms:
-            like_conditions.append("LOWER(o.owner_name) LIKE LOWER(?)")
-            params.append(f"%{term}%")
-        
-        query += " OR ".join(like_conditions)
-        query += ")"
-        
-        # Add state filter if provided
-        if state:
-            query += " AND UPPER(o.state) = UPPER(?)"
-            params.append(state)
-        
-        query += " ORDER BY a.n_number"
-        
-        # Apply SQL limit only if specified
-        sql_query = query
-        if limit > 0:
-            sql_query += f" LIMIT {limit}"
-        
+        from hangarbay.fleet_query import build_fleet_query
+
+        try:
+            sql_query, params = build_fleet_query(
+                conn, owner, state=state, size=size, iata=iata, limit=limit
+            )
+        except ValueError as e:
+            conn.close()
+            console.print(f"[red]{e}[/red]")
+            raise typer.Exit(code=1)
+
         result = conn.execute(sql_query, params).fetchdf()
         
         if len(result) == 0:
             console.print(f"[yellow]No aircraft found for owner: {owner}[/yellow]")
-            if state:
-                console.print(f"[yellow](filtered by state: {state})[/yellow]")
+            filters = [f"state: {state}" if state else None,
+                       f"size: {size}" if size else None,
+                       f"IATA: {iata}" if iata else None]
+            filters = [f for f in filters if f]
+            if filters:
+                console.print(f"[yellow](filtered by {', '.join(filters)})[/yellow]")
             conn.close()
             return
         
@@ -658,6 +716,12 @@ def fleet(
         table.add_column("N-Number")
         table.add_column("Owner")
         table.add_column("Make & Model")
+        has_type = "icao_code" in result.columns
+        has_size = "icao_code_letter" in result.columns
+        if has_type:
+            table.add_column("Type")
+        if has_size:
+            table.add_column("Size")
         table.add_column("Year")
         table.add_column("Status")
         table.add_column("Location")
@@ -685,7 +749,14 @@ def fleet(
                 location.append(str(row['state']))
             location_str = ", ".join(location) if location else ""
             
-            table.add_row(n_num, owner_name, make_model_str, year, status, location_str)
+            type_cells = []
+            if has_type:
+                type_cells.append(str(row['icao_code']) if pd.notna(row['icao_code']) else "")
+            if has_size:
+                size_parts = [str(row[c]) for c in ('icao_code_letter', 'adg') if pd.notna(row[c])]
+                type_cells.append(" / ".join(size_parts))
+
+            table.add_row(n_num, owner_name, make_model_str, *type_cells, year, status, location_str)
         
         console.print(table)
         
@@ -720,6 +791,8 @@ def fleet(
         console.print()
         conn.close()
         
+    except typer.Exit:
+        raise
     except Exception as e:
         console.print(f"[red]Error: {e}[/red]")
         raise typer.Exit(code=1)

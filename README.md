@@ -8,7 +8,7 @@ This is a tool built for researchers, data journalists and aviation analysts who
 
 ## Quick start
 
-**Requirements:** Python 3.9+
+**Requirements:** Python 3.10+
 
 ### Python API (notebooks & scripts)
 
@@ -97,6 +97,7 @@ Address: 555 RAMIREZ ST SPC 475
 Location: LOS ANGELES, CA 90012
 
   Make & Model:           AIRBUS HELICOPTERS INC AS350B3
+  ICAO Type:              not mapped (see 'hangar map-types')
   Year Manufactured:      2014
   Serial Number:          7900
   Registration Status:    Valid
@@ -106,6 +107,21 @@ Location: LOS ANGELES, CA 90012
   Expiration:             Jun 30, 2028
   Mode S Code:            A1E5B3
 ```
+
+For aircraft whose make/model maps to an ICAO type, the output also shows the type, its IATA codes and, once `aircraft_types` is imported, its size:
+
+```
+  Make & Model:           AIRBUS A321-211
+  ICAO Type:              A321
+  IATA Codes:             321, 32B  group codes: 32S
+  Size:                   ICAO code C, ADG III, TDG 3, wake Medium
+  Wingspan:               117.5 ft (35.8 m)
+  Length:                 146 ft
+  Tail Height:            39.7 ft
+  MTOW:                   200,621 lb
+```
+
+Group codes are IATA codes that also cover other types (`32S` is any A318/A319/A320/A321). `hb.search()` returns the same fields as columns: `icao_code`, `icao_match_source`, `iata_codes`, `iata_group_codes`, `icao_code_letter`, `adg`, `tdg`, `icao_wtc`, `wingspan_ft`, `wingspan_m`, `length_ft`, `tail_height_ft` and `mtow_lb`.
 
 ### Fleet search
 Find all aircraft owned by a person or company:
@@ -128,7 +144,26 @@ hangar fleet "Boeing" --export boeing_fleet.csv
 
 # Limit results
 hangar fleet "Cessna" --limit 20
+
+# Filter by ICAO size (aerodrome reference code letter; needs `hangar import-acd`)
+hangar fleet "Delta" --size E          # one letter
+hangar fleet "Delta" --size C,D        # several
+hangar fleet "Delta" --size C-E        # a range
+
+# Filter by IATA aircraft type code
+hangar fleet "Delta" --iata 32B        # A321
+hangar fleet "Delta" --iata 32S,7M8    # A318/A319/A320/A321 or 737 MAX 8
+
+# Combine them
+hangar fleet "Delta|United" --iata 32S --size C --state GA
 ```
+
+```python
+hb.fleet("Delta", size="C-E")
+hb.fleet("Delta", iata=["32B", "7M8"])
+```
+
+Once the make/model mapping is built, results include each aircraft's `icao_code`, plus `icao_code_letter` and `adg` once `aircraft_types` is imported. `--size` and `--iata` only match aircraft whose make/model maps to an ICAO type (see [Registry aircraft → ICAO type and size](#registry-aircraft--icao-type-and-size)). The registry doesn't record sub-variants like sharklets, so `--iata 32B` matches every A321, the same as the A321s in `32S`.
 
 ### SQL queries
 Execute analytical queries with pretty output:
