@@ -1,0 +1,361 @@
+# IATA aircraft type codes (SSIM Appendix A) -> ICAO Doc 8643 type designators.
+# One row per (iata_code, icao_code); a code with several rows is a group/generic code.
+# source: wikipedia = en.wikipedia.org 'List of aircraft type designators' (retrieved 2026-11-30);
+#         a-ssim = AESA A-SSIM specification CAT-ATPC-P01-GU02, Annex I (SSIM group codes);
+#         hangarbay = added here. Add local codes in data/sources/iata_icao_overrides.csv.
+iata_code,icao_code,iata_name,source
+100,F100,Fokker 100,wikipedia
+141,B461,BAe 146-100,wikipedia
+142,B462,BAe 146-200,wikipedia
+143,B463,BAe 146-300,wikipedia
+221,BCS1,Bombardier CSeries CS100 / Airbus A220-100,wikipedia
+223,BCS3,Bombardier CSeries CS300 / Airbus A220-300,wikipedia
+290,E290,Embraer E190-E2,wikipedia
+295,E295,Embraer E195-E2,wikipedia
+310,A310,Airbus A310,a-ssim
+312,A310,Airbus A310-200,wikipedia
+313,A310,Airbus A310-300,wikipedia
+318,A318,Airbus A318,wikipedia
+319,A319,Airbus A319,wikipedia
+31F,A310,Airbus A310 Freighter,a-ssim
+31N,A19N,Airbus A319neo,wikipedia
+320,A320,Airbus A320,wikipedia
+321,A321,Airbus A321,wikipedia
+32A,A320,Airbus A320 (sharklets),wikipedia
+32B,A321,Airbus A321 (sharklets),wikipedia
+32C,A318,Airbus A318 (sharklets),wikipedia
+32D,A319,Airbus A319 (sharklets),wikipedia
+32N,A20N,Airbus A320neo,wikipedia
+32Q,A21N,Airbus A321neo/LR/XLR,wikipedia
+32S,A318,Airbus A318/A319/A320/A321,a-ssim
+32S,A319,Airbus A318/A319/A320/A321,a-ssim
+32S,A320,Airbus A318/A319/A320/A321,a-ssim
+32S,A321,Airbus A318/A319/A320/A321,a-ssim
+330,A332,Airbus A330,a-ssim
+330,A333,Airbus A330,a-ssim
+332,A332,Airbus A330-200,wikipedia
+333,A333,Airbus A330-300,wikipedia
+338,A338,Airbus A330-800,wikipedia
+339,A339,Airbus A330-900,wikipedia
+33B,A337,"Airbus A330-700 ""BelugaXL""",wikipedia
+33X,A332,Airbus A330-200 Freighter,wikipedia
+33Y,A333,Airbus A330-300 Freighter,wikipedia
+340,A342,Airbus A340,a-ssim
+340,A343,Airbus A340,a-ssim
+340,A345,Airbus A340,a-ssim
+340,A346,Airbus A340,a-ssim
+342,A342,Airbus A340-200,wikipedia
+343,A343,Airbus A340-300,wikipedia
+345,A345,Airbus A340-500,wikipedia
+346,A346,Airbus A340-600,wikipedia
+351,A35K,Airbus A350-1000,wikipedia
+359,A359,Airbus A350-900,wikipedia
+388,A388,Airbus A380-800,wikipedia
+703,B703,Boeing 707,wikipedia
+717,B712,Boeing 717,wikipedia
+721,B721,Boeing 727-100,wikipedia
+722,B722,Boeing 727-200,wikipedia
+732,B732,Boeing 737-200,wikipedia
+733,B733,Boeing 737-300,wikipedia
+734,B734,Boeing 737-400,wikipedia
+735,B735,Boeing 737-500,wikipedia
+736,B736,Boeing 737-600,wikipedia
+737,B732,Boeing 737,a-ssim
+737,B733,Boeing 737,a-ssim
+737,B734,Boeing 737,a-ssim
+737,B735,Boeing 737,a-ssim
+737,B736,Boeing 737,a-ssim
+737,B737,Boeing 737,a-ssim
+737,B738,Boeing 737,a-ssim
+737,B739,Boeing 737,a-ssim
+738,B738,Boeing 737-800,wikipedia
+739,B739,Boeing 737-900 / Boeing 737-900ER,wikipedia
+73C,B733,Boeing 737-300 Winglets,wikipedia
+73E,B735,Boeing 737-500 Winglets,wikipedia
+73F,B732,Boeing 737 Freighter,wikipedia
+73F,B733,Boeing 737 Freighter,a-ssim
+73F,B734,Boeing 737 Freighter,a-ssim
+73F,B738,Boeing 737 Freighter,a-ssim
+73G,B737,Boeing 737-700 / Boeing 737-700ER,wikipedia
+73H,B738,Boeing 737-800 Winglets,wikipedia
+73J,B739,Boeing 737-900 Winglets,wikipedia
+73K,B738,Boeing 737-800 Freighter Winglets,wikipedia
+73P,B734,Boeing 737-400 Freighter,wikipedia
+73S,B732,Boeing 737 Advanced,a-ssim
+73U,B738,Boeing 737-800 Freighter,wikipedia
+73W,B737,Boeing 737-700 Winglets,wikipedia
+73Y,B733,Boeing 737-300 Freighter,wikipedia
+741,B741,Boeing 747-100,wikipedia
+742,B742,Boeing 747-200,wikipedia
+743,B743,Boeing 747-300,wikipedia
+744,B744,Boeing 747-400 / Boeing 747-400ER,wikipedia
+747,B741,Boeing 747,a-ssim
+747,B742,Boeing 747,a-ssim
+747,B743,Boeing 747,a-ssim
+747,B744,Boeing 747,a-ssim
+74B,BLCF,Boeing 747-400 LCF Dreamlifter,wikipedia
+74C,B742,Boeing 747-200M,wikipedia
+74D,B743,Boeing 747-300M,wikipedia
+74E,B744,Boeing 747-400M,wikipedia
+74F,B741,Boeing 747 Freighter,a-ssim
+74F,B742,Boeing 747 Freighter,a-ssim
+74F,B743,Boeing 747 Freighter,a-ssim
+74F,B744,Boeing 747 Freighter,a-ssim
+74F,B748,Boeing 747 Freighter,a-ssim
+74H,B748,Boeing 747-8I,wikipedia
+74L,B74S,Boeing 747SP,wikipedia
+74N,B748,Boeing 747-8F,wikipedia
+74R,B74R,Boeing 747SR,wikipedia
+74T,B741,Boeing 747-100 Freighter,wikipedia
+74V,B74R,Boeing 747SR Freighter,wikipedia
+74X,B742,Boeing 747-200F,wikipedia
+74Y,B744,Boeing 747-400F / Boeing 747-400ERF,wikipedia
+752,B752,Boeing 757-200,wikipedia
+753,B753,Boeing 757-300,wikipedia
+757,B752,Boeing 757,a-ssim
+757,B753,Boeing 757,a-ssim
+75F,B752,Boeing 757F,wikipedia
+75W,B752,Boeing 757-200 Winglets,wikipedia
+762,B762,Boeing 767-200 / Boeing 767-200ER,wikipedia
+763,B763,Boeing 767-300 / Boeing 767-300ER,wikipedia
+764,B764,Boeing 767-400ER,wikipedia
+767,B762,Boeing 767,a-ssim
+767,B763,Boeing 767,a-ssim
+767,B764,Boeing 767,a-ssim
+76F,B762,Boeing 767 Freighter,a-ssim
+76F,B763,Boeing 767 Freighter,a-ssim
+76W,B763,Boeing 767-300ER Winglets,wikipedia
+76X,B762,Boeing 767-200 Freighter / Boeing 767-200ER,wikipedia
+76Y,B763,Boeing 767-300 Freighter,wikipedia
+772,B772,Boeing 777-200 / Boeing 777-200ER,wikipedia
+773,B773,Boeing 777-300,wikipedia
+777,B772,Boeing 777,a-ssim
+777,B773,Boeing 777,a-ssim
+777,B77L,Boeing 777,a-ssim
+777,B77W,Boeing 777,a-ssim
+778,B778,Boeing 777-8 / Boeing 777-8F,wikipedia
+779,B779,Boeing 777-9,wikipedia
+77L,B77L,Boeing 777-200LR,wikipedia
+77W,B77W,Boeing 777-300ER,wikipedia
+77X,B77L,Boeing 777-200 Freighter,wikipedia
+781,B78X,Boeing 787-10,wikipedia
+788,B788,Boeing 787-8,wikipedia
+789,B789,Boeing 787-9,wikipedia
+7M7,B37M,Boeing 737 MAX 7,wikipedia
+7M8,B38M,Boeing 737 MAX 8,wikipedia
+7M9,B39M,Boeing 737 MAX 9,wikipedia
+7MJ,B3XM,Boeing 737 MAX 10,wikipedia
+919,C919,Comac C919,wikipedia
+A26,AN26,Antonov An-26,wikipedia
+A28,AN28,Antonov An-28,wikipedia
+A30,AN30,Antonov An-30,wikipedia
+A32,AN32,Antonov An-32,wikipedia
+A40,A140,Antonov An-140,wikipedia
+A4F,A124,Antonov An-124 Ruslan,wikipedia
+A58,A158,Antonov An-158,wikipedia
+A5F,A225,Antonov An-225 Mriya,wikipedia
+A81,A148,Antonov An-148,wikipedia
+AB3,A306,Airbus A300,a-ssim
+AB3,A30B,Airbus A300,a-ssim
+AB4,A30B,"Airbus A300B2, A300B4 and A300C4",wikipedia
+AB6,A306,Airbus A300-600,wikipedia
+ABB,A3ST,"Airbus A300-600ST ""Super Transporter"" / ""Beluga""",wikipedia
+ABF,A306,Airbus A300 Freighter,a-ssim
+ABF,A30B,Airbus A300 Freighter,a-ssim
+ABY,A306,Airbus A300-600 Freighter,wikipedia
+ACT,AC90,Gulfstream/Rockwell (Aero) Turbo Commander 690,wikipedia
+AI4,A400,Airbus A400M Atlas,wikipedia
+AN4,AN24,Antonov An-24,wikipedia
+AN7,AN72,Antonov An-72 / An-74,wikipedia
+ANF,AN12,Antonov An-12,wikipedia
+AR1,RJ1H,Avro RJ100,wikipedia
+AR7,RJ70,Avro RJ70,wikipedia
+AR8,RJ85,Avro RJ85,wikipedia
+AT4,AT43,Aerospatiale/Alenia ATR 42-300 / 320,wikipedia
+AT5,AT45,Aerospatiale/Alenia ATR 42-500,wikipedia
+AT7,AT72,Aerospatiale/Alenia ATR 72-201/-202,wikipedia
+ATP,ATP,British Aerospace ATP,wikipedia
+ATR,AT43,ATR 42/72,a-ssim
+ATR,AT44,ATR 42/72,a-ssim
+ATR,AT45,ATR 42/72,a-ssim
+ATR,AT46,ATR 42/72,wikipedia
+ATR,AT72,ATR 42/72,a-ssim
+ATR,AT73,ATR 42/72,wikipedia
+ATR,AT75,ATR 42/72,wikipedia
+ATR,AT76,ATR 42/72,wikipedia
+B11,BA11,British Aerospace (BAC) One Eleven,wikipedia
+B20,BE20,Beechcraft (Super) King Air 200,wikipedia
+B72,B720,Boeing 720B,wikipedia
+B99,BE99,Beechcraft Model 99,wikipedia
+BE4,BE40,Hawker 400,wikipedia
+BEH,B190,Beechcraft 1900,wikipedia
+C08,C208,Cessna 208 Caravan,wikipedia
+C17,C17,Boeing C-17 Globemaster III,wikipedia
+C27,AJ27,Comac ARJ21-700 / C909,wikipedia
+CCJ,CL60,Canadair Challenger 600,wikipedia
+CCX,GL5T,Bombardier Global 5000,wikipedia
+CCX,GL7T,Bombardier Global 7500 / Global 8000,wikipedia
+CCX,GLEX,Bombardier Global Express / Raytheon Sentinel,wikipedia
+CD2,NOMA,Government Aircraft Factories N22B / N24A Nomad,wikipedia
+CL3,CL30,Bombardier BD-100 Challenger 300,wikipedia
+CL3,CL35,Bombardier BD-100 Challenger 350,wikipedia
+CNT,F406,Reims-Cessna F406 Caravan II,wikipedia
+CR1,CRJ1,Canadair Regional Jet 100,wikipedia
+CR2,CRJ2,Canadair Regional Jet 200,wikipedia
+CR7,CRJ7,Canadair Regional Jet 550,wikipedia
+CR9,CRJ9,Canadair Regional Jet 900,wikipedia
+CRJ,CRJ1,Canadair Regional Jet,a-ssim
+CRJ,CRJ2,Canadair Regional Jet,a-ssim
+CRJ,CRJ7,Canadair Regional Jet,a-ssim
+CRJ,CRJ9,Canadair Regional Jet,a-ssim
+CRK,CRJX,Canadair Regional Jet 1000,wikipedia
+CS2,C212,CASA / IPTN 212 Aviocar,wikipedia
+CS4,C408,Cessna 408 SkyCourier,wikipedia
+CS5,CN35,CASA/IPTN CN-235,wikipedia
+CV5,CVLT,"Convair CV-580, Convair CV-600, Convair CV-640",wikipedia
+D11,DC10,Douglas DC-10-10 / -15 Passenger,wikipedia
+D1C,DC10,Douglas DC-10-30 / -40 Passenger,wikipedia
+D1F,DC10,Boeing (Douglas) DC-10 Freighter,a-ssim
+D1M,DC10,Douglas DC-10-30 Combi,wikipedia
+D1X,DC10,Douglas DC-10-10 Freighter,wikipedia
+D1Y,DC10,Douglas DC-10-30 / -40 Freighter,wikipedia
+D20,F2TH,Dassault Falcon 2000,wikipedia
+D28,D228,Dornier 228,wikipedia
+D38,D328,Fairchild Dornier Do.328,wikipedia
+D8L,DC86,Douglas DC-8-62,wikipedia
+D8Q,DC87,Douglas DC-8-72,wikipedia
+D8T,DC85,Douglas DC-8-50,wikipedia
+D91,DC91,Douglas DC-9-10,wikipedia
+D92,DC92,Douglas DC-9-20,wikipedia
+D93,DC93,Douglas DC-9-30,wikipedia
+D94,DC94,Douglas DC-9-40,wikipedia
+D95,DC95,Douglas DC-9-50,wikipedia
+DC9,DC91,Boeing (Douglas) DC-9,a-ssim
+DC9,DC92,Boeing (Douglas) DC-9,a-ssim
+DC9,DC93,Boeing (Douglas) DC-9,a-ssim
+DC9,DC94,Boeing (Douglas) DC-9,a-ssim
+DC9,DC95,Boeing (Douglas) DC-9,a-ssim
+DF3,FA50,Dassault Falcon 50,wikipedia
+DF6,FA6X,Dassault Falcon 6X,wikipedia
+DF7,FA7X,Dassault Falcon 7X,wikipedia
+DF9,F900,Dassault Falcon 900,wikipedia
+DH1,DH8A,De Havilland Canada DHC-8-100 Dash 8 / 8Q,wikipedia
+DH2,DH8B,De Havilland Canada DHC-8-200 Dash 8 / 8Q,wikipedia
+DH3,DH8C,De Havilland Canada DHC-8-300 Dash 8 / 8Q,wikipedia
+DH4,DH8D,De Havilland Canada DHC-8-400 Dash 8Q,wikipedia
+DH7,DHC7,De Havilland Canada DHC-7 Dash 7,wikipedia
+DH8,DH8A,De Havilland Canada DHC-8 Dash 8 (all series),hangarbay
+DH8,DH8B,De Havilland Canada DHC-8 Dash 8 (all series),hangarbay
+DH8,DH8C,De Havilland Canada DHC-8 Dash 8 (all series),hangarbay
+DH8,DH8D,De Havilland Canada DHC-8 Dash 8 (all series),hangarbay
+DHC,DHC5,De Havilland Canada DHC-5 Buffalo,wikipedia
+DHT,DHC6,De Havilland Canada DHC-6 Twin Otter,wikipedia
+E54,E545,Embraer Legacy 450 / Praetor 500,wikipedia
+E55,E550,Embraer Legacy 500 / Praetor 600,wikipedia
+E70,E170,Embraer 170,wikipedia
+E75,E75S,Embraer 175 (short wing),wikipedia
+E7W,E75L,Embraer 175 (long wing),wikipedia
+E90,E190,Embraer 190 / Lineage 1000,wikipedia
+E95,E195,Embraer 195,wikipedia
+EA5,EA50,Eclipse 500,wikipedia
+EM2,E120,Embraer EMB 120 Brasilia,wikipedia
+EMB,E110,Embraer EMB 110 Bandeirante,wikipedia
+EMJ,E170,Embraer 170/195,a-ssim
+EMJ,E190,Embraer 170/195,a-ssim
+EMJ,E195,Embraer 170/195,a-ssim
+EMJ,E75L,Embraer 170/195,a-ssim
+EMJ,E75S,Embraer 170/195,a-ssim
+EP1,E50P,Embraer Phenom 100,wikipedia
+EP3,E55P,Embraer Phenom 300,wikipedia
+ER3,E135,Embraer RJ135,wikipedia
+ER3,E35L,Embraer Legacy 600 / Legacy 650,wikipedia
+ER4,E145,Embraer RJ145,wikipedia
+ER4,E45X,Embraer RJ145 (XR has its own ICAO code),hangarbay
+ERD,E135,Embraer RJ140,wikipedia
+ERJ,E135,Embraer RJ135/140/145,a-ssim
+ERJ,E145,Embraer RJ135/140/145,a-ssim
+ERJ,E45X,Embraer RJ135/140/145,hangarbay
+F21,F28,"Fokker F28 Fellowship <!-- IATA codes F21, F22, F23, F24, F28 -->",wikipedia
+F27,F27,Fokker F27 Friendship,wikipedia
+F50,F50,Fokker 50,wikipedia
+F70,F70,Fokker 70,wikipedia
+FRJ,J328,Fairchild Dornier 328JET,wikipedia
+GJ4,GLF4,Gulfstream IV,wikipedia
+GJ5,GLF5,Gulfstream V,wikipedia
+GJ6,GLF6,Gulfstream G650,wikipedia
+GL7,GA7C,Gulfstream G700,wikipedia
+GR1,ASTR,Gulfstream G100,wikipedia
+GR3,G280,Gulfstream G280,wikipedia
+GRM,G73T,Grumman G-73 Turbo Mallard,wikipedia
+GRS,G159,Gulfstream Aerospace G-159 Gulfstream I,wikipedia
+H25,H25B,British Aerospace 125 series / Hawker/Raytheon 700/800/800XP/850/900,wikipedia
+H25,H25C,British Aerospace 125-1000 series / Hawker/Raytheon 1000,wikipedia
+HHJ,HDJT,Honda HA-420,wikipedia
+HS7,A748,Hawker Siddeley HS 748,wikipedia
+I14,I114,Ilyushin Il-114,wikipedia
+I93,IL96,Ilyushin Il-96,wikipedia
+IL6,IL62,Ilyushin Il-62,wikipedia
+IL7,IL76,Ilyushin Il-76,wikipedia
+IL8,IL18,Ilyushin Il-18,wikipedia
+ILW,IL86,Ilyushin Il-86,wikipedia
+J31,JS31,British Aerospace Jetstream 31,wikipedia
+J32,JS32,British Aerospace Jetstream 32,wikipedia
+J41,JS41,British Aerospace Jetstream 41,wikipedia
+JST,JS31,BAe Jetstream,a-ssim
+JST,JS32,BAe Jetstream,a-ssim
+JST,JS41,BAe Jetstream,a-ssim
+K35,K35R,Boeing KC-135 Stratotanker,wikipedia
+L10,L101,Lockheed L-1011 Tristar,wikipedia
+L4T,L410,Let 410 Turbolet,wikipedia
+LOE,L188,Lockheed L-188 Electra,wikipedia
+LOH,C130,Lockheed L-182 / 282 / 382 (L-100) Hercules,wikipedia
+LOH,C30J,Lockheed Martin C-130J Hercules,wikipedia
+LRJ,LJ23,Learjet,a-ssim
+LRJ,LJ24,Learjet,a-ssim
+LRJ,LJ25,Learjet,a-ssim
+LRJ,LJ28,Learjet,a-ssim
+LRJ,LJ31,Learjet,a-ssim
+LRJ,LJ35,Learjet,wikipedia
+LRJ,LJ40,Learjet,a-ssim
+LRJ,LJ45,Learjet,a-ssim
+LRJ,LJ55,Learjet,a-ssim
+LRJ,LJ60,Learjet,wikipedia
+LRJ,LJ70,Learjet,a-ssim
+LRJ,LJ75,Learjet,a-ssim
+M11,MD11,McDonnell Douglas MD-11,wikipedia
+M1F,MD11,McDonnell Douglas MD-11F,wikipedia
+M1M,MD11,McDonnell Douglas MD-11C,wikipedia
+M80,MD81,Boeing (Douglas) MD-80,a-ssim
+M80,MD82,Boeing (Douglas) MD-80,a-ssim
+M80,MD83,Boeing (Douglas) MD-80,a-ssim
+M80,MD87,Boeing (Douglas) MD-80,a-ssim
+M80,MD88,Boeing (Douglas) MD-80,a-ssim
+M81,MD81,McDonnell Douglas MD-81,wikipedia
+M82,MD82,McDonnell Douglas MD-82,wikipedia
+M83,MD83,McDonnell Douglas MD-83,wikipedia
+M87,MD87,McDonnell Douglas MD-87,wikipedia
+M88,MD88,McDonnell Douglas MD-88,wikipedia
+M90,MD90,McDonnell Douglas MD-90,wikipedia
+MU2,MU2,Mitsubishi Mu-2,wikipedia
+ND2,N262,Aerospatiale (Nord) 262,wikipedia
+NDC,S601,Aerospatiale SN.601 Corvette,wikipedia
+P18,P180,Piaggio P.180 Avanti,wikipedia
+PL2,PC12,Pilatus PC-12,wikipedia
+PL4,PC24,Pilatus PC-24,wikipedia
+PY2,PAY2,Piper Cheyenne 2,wikipedia
+S20,SB20,Saab 2000,wikipedia
+SF3,SF34,Saab SF340A/B,wikipedia
+SH3,SH33,Shorts SD.330,wikipedia
+SH6,SH36,Shorts SD.360,wikipedia
+SHB,BELF,Shorts SC-5 Belfast,wikipedia
+SHS,SC7,Shorts SC-7 Skyvan,wikipedia
+SU9,SU95,Sukhoi Superjet 100-95,wikipedia
+SW4,SW4,Fairchild Swearingen Metroliner,wikipedia
+T20,T204,Tupolev Tu-204 / Tu-214,wikipedia
+TU3,T134,Tupolev Tu-134,wikipedia
+TU5,T154,Tupolev Tu-154,wikipedia
+WWP,WW24,Israel Aircraft Industries 1124 Westwind,wikipedia
+YK2,YK42,Yakovlev Yak-42,wikipedia
+YK4,YK40,Yakovlev Yak-40,wikipedia
+YN2,Y12,Harbin Y-12,wikipedia
+YS1,YS11,NAMC YS-11,wikipedia

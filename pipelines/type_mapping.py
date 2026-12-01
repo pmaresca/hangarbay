@@ -1,8 +1,11 @@
-"""Build the make_model_icao table and aircraft_sized view in registry.duckdb.
+"""Build the type-mapping tables and size views in registry.duckdb.
 
-make_model_icao maps each registry mfr_mdl_code to an ICAO type designator (see
-hangarbay/type_mapping.py). aircraft_sized joins registry aircraft through that
-mapping to aircraft_types, and exists only once `hangar import-acd` has been run.
+- make_model_icao: registry mfr_mdl_code -> ICAO type designator (hangarbay/type_mapping.py)
+- iata_aircraft_types: IATA equipment code -> ICAO designator(s) (hangarbay/iata_types.py)
+- aircraft_sized: registry aircraft joined through make_model_icao to aircraft_types
+- iata_type_sizes: one row per IATA code with the size range of the types it covers
+
+The two views exist only once `hangar import-acd` has been run.
 
 Both are rebuilt on every `hangar publish`; `hangar map-types` rebuilds them in
 an existing database (e.g. after editing sources/icao_type_overrides.csv).
@@ -14,13 +17,17 @@ import duckdb
 import pandas as pd
 from rich.console import Console
 
+from hangarbay.iata_types import load_iata_types
 from hangarbay.type_mapping import TypeMapper
 
 console = Console()
 
 MAPPING_TABLE = "make_model_icao"
 SIZED_VIEW = "aircraft_sized"
+IATA_TABLE = "iata_aircraft_types"
+IATA_SIZES_VIEW = "iata_type_sizes"
 OVERRIDES_RELPATH = Path("sources") / "icao_type_overrides.csv"
+IATA_OVERRIDES_RELPATH = Path("sources") / "iata_icao_overrides.csv"
 
 
 def _has_table(conn: duckdb.DuckDBPyConnection, name: str) -> bool:
@@ -80,6 +87,68 @@ def create_aircraft_sized_view(conn: duckdb.DuckDBPyConnection) -> bool:
     return True
 
 
+def create_iata_sizes_view(conn: duckdb.DuckDBPyConnection) -> bool:
+    """Create iata_type_sizes if both iata_aircraft_types and aircraft_types exist.
+
+    icao_code_letter / adg are set only when every type the IATA code covers is
+    in aircraft_types and they all agree; otherwise use the _min/_max columns.
+    ADG is roman numerals, which sort correctly as text (I < II < ... < VI).
+    """
+    if not (_has_table(conn, IATA_TABLE) and _has_table(conn, "aircraft_types")):
+        return False
+    conn.execute(f"""
+        CREATE OR REPLACE VIEW {IATA_SIZES_VIEW} AS
+        SELECT
+            i.iata_code,
+            any_value(i.iata_name) AS iata_name,
+            COUNT(*) AS n_icao_types,
+            string_agg(i.icao_code, ',' ORDER BY i.icao_code) AS icao_codes,
+            COUNT(t.icao_code) AS n_icao_types_in_acd,
+            CASE WHEN COUNT(t.icao_code) = COUNT(*)
+                  AND COUNT(DISTINCT t.icao_code_letter) = 1
+                 THEN MIN(t.icao_code_letter) END AS icao_code_letter,
+            MIN(t.icao_code_letter) AS icao_code_letter_min,
+            MAX(t.icao_code_letter) AS icao_code_letter_max,
+            CASE WHEN COUNT(t.icao_code) = COUNT(*) AND COUNT(DISTINCT t.adg) = 1
+                 THEN MIN(t.adg) END AS adg,
+            MIN(t.adg) AS adg_min,
+            MAX(t.adg) AS adg_max,
+            MIN(t.wingspan_m) AS wingspan_m_min,
+            MAX(t.wingspan_m) AS wingspan_m_max
+        FROM {IATA_TABLE} i
+        LEFT JOIN aircraft_types t ON t.icao_code = i.icao_code
+        GROUP BY i.iata_code
+    """)
+    return True
+
+
+def create_size_views(conn: duckdb.DuckDBPyConnection) -> list[str]:
+    """Create whichever size views the database has the tables for. Returns their names."""
+    created = []
+    if create_aircraft_sized_view(conn):
+        created.append(SIZED_VIEW)
+    if create_iata_sizes_view(conn):
+        created.append(IATA_SIZES_VIEW)
+    return created
+
+
+def build_iata_table(conn: duckdb.DuckDBPyConnection, data_root: Path, quiet: bool = False) -> int:
+    """(Re)create iata_aircraft_types from the seed CSV plus overrides. Returns row count."""
+    say = (lambda msg: None) if quiet else console.print
+    overrides = data_root / IATA_OVERRIDES_RELPATH
+    if overrides.exists():
+        say(f"[dim]Using IATA type overrides from {overrides}[/dim]")
+    frame = pd.DataFrame(load_iata_types(overrides), columns=["iata_code", "icao_code", "iata_name", "source"])
+    conn.register("_iata_df", frame)
+    try:
+        conn.execute(f"CREATE OR REPLACE TABLE {IATA_TABLE} AS SELECT * FROM _iata_df")
+    finally:
+        conn.unregister("_iata_df")
+    say(f"[green]✓ Loaded {frame['iata_code'].nunique():,} IATA type codes "
+        f"({len(frame):,} IATA->ICAO pairs)[/green]")
+    return len(frame)
+
+
 def build_type_mapping(conn: duckdb.DuckDBPyConnection, data_root: Path,
                        quiet: bool = False) -> int:
     """(Re)create make_model_icao (and aircraft_sized when possible). Returns mapped row count."""
@@ -104,10 +173,14 @@ def build_type_mapping(conn: duckdb.DuckDBPyConnection, data_root: Path,
     )
     say(f"[green]✓ Mapped {len(mapping):,} of {len(make_model):,} make/model codes to ICAO types[/green]")
 
-    if create_aircraft_sized_view(conn):
-        say(f"[green]✓ Created {SIZED_VIEW} view[/green]")
+    build_iata_table(conn, data_root, quiet=quiet)
+
+    views = create_size_views(conn)
+    if views:
+        say(f"[green]✓ Created {', '.join(views)} views[/green]")
     else:
-        say(f"[dim]{SIZED_VIEW} view needs aircraft_types; run 'hangar import-acd' to add it[/dim]")
+        say(f"[dim]{SIZED_VIEW} and {IATA_SIZES_VIEW} views need aircraft_types; "
+            f"run 'hangar import-acd' to add them[/dim]")
     return len(mapping)
 
 

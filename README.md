@@ -245,6 +245,18 @@ hangar map-types
 
 To improve the shared mapping, add a row to the seed CSV (or a rule for a whole family) plus a case in `tests/test_type_mapping.py`.
 
+### IATA equipment codes → ICAO type and size
+
+Schedules and airline ops data use IATA codes (`32B`, `7M8`, `E7W`) rather than ICAO designators. The `iata_aircraft_types` table maps them, one row per IATA/ICAO pair, because group codes cover several types (`32S` = A318/A319/A320/A321, `CRJ` = CRJ-100/200/700/900). The `iata_type_sizes` view rolls each code up to a size:
+
+```bash
+hangar sql "SELECT iata_code, icao_codes, icao_code_letter, icao_code_letter_min, icao_code_letter_max FROM iata_type_sizes WHERE iata_code IN ('32B', '32S', 'CRJ')"
+```
+
+`icao_code_letter` and `adg` are filled only when every type the code covers is in `aircraft_types` and they agree (`32S` → C). Codes that span sizes leave them empty and give the range instead (`CRJ` → B to C, `74F` → E to F).
+
+The seed list ([`hangarbay/data/iata_icao_types.csv`](hangarbay/data/iata_icao_types.csv)) records where each row came from. To add or correct codes locally, put rows in `data/sources/iata_icao_overrides.csv` (`iata_code,icao_code,iata_name`) and run `hangar map-types`. Override rows replace all seed rows for that IATA code, so you can also narrow a group to your own fleet (e.g. `CRJ,CRJ9`).
+
 ## Data quality
 
 - **Type safety**: PyArrow schemas enforce correct data types (dates, integers, strings)
