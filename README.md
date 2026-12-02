@@ -237,6 +237,7 @@ hangar sql "SELECT * FROM status_codes LIMIT 3" --output-format csv
 - **aircraft_types** - FAA Aircraft Characteristics Database, keyed by ICAO type designator (see below)
 - **aircraft_sized** - Registry aircraft with ICAO type, code letter, ADG and dimensions, by tail number
 - **iata_type_sizes** - IATA equipment codes rolled up to a size (or a size range for group codes)
+- **ca_aircraft** / **ca_aircraft_sized** - Transport Canada register, with ICAO type and size (need `hangar import-ccarcs`)
 
 ### Aircraft characteristics (ICAO type, size and design groups)
 
@@ -301,6 +302,26 @@ hangar sql "SELECT iata_code, icao_codes, icao_code_letter, icao_code_letter_min
 `icao_code_letter` and `adg` are filled only when every type the code covers is in `aircraft_types` and they agree (`32S` → C). Codes that span sizes leave them empty and give the range instead (`CRJ` → B to C, `74F` → E to F).
 
 The seed list ([`hangarbay/data/iata_icao_types.csv`](hangarbay/data/iata_icao_types.csv)) records where each row came from. To add or correct codes locally, put rows in `data/sources/iata_icao_overrides.csv` (`iata_code,icao_code,iata_name`) and run `hangar map-types`. Override rows replace all seed rows for that IATA code, so you can also narrow a group to your own fleet (e.g. `CRJ,CRJ9`).
+
+### Canadian aircraft (Transport Canada register)
+
+Transport Canada publishes the Canadian Civil Aircraft Register as a downloadable dump (`ccarcsdb`, with `carscurr.txt`, `carsownr.txt` and `carslayout.txt`). Unzip it and import the folder:
+
+```bash
+hangar import-ccarcs ~/Downloads/ccarcsdb
+```
+
+```python
+hb.import_ccarcs("~/Downloads/ccarcsdb")
+```
+
+This writes the `ca_aircraft` table: one row per mark (`registration` is `C-FXCA`, `mark` is `FXCA`), with make, model, status, Mode S address (hex) and the primary owner. Cancelled registrations are kept, with `is_registered = false`. The same make/model rules map each aircraft to an ICAO type (`ca_make_model_icao`), and the `ca_aircraft_sized` view adds its size once `aircraft_types` is imported:
+
+```bash
+hangar sql "SELECT registration, model, icao_code, icao_code_letter FROM ca_aircraft_sized WHERE owner_name = 'Air Canada' LIMIT 10"
+```
+
+Like the ACD, the dump is copied to `data/sources/ccarcs/`, kept on every `hangar publish` and rebuilt after `make clean`. With the December 2026 dump, about 87% of currently registered aeroplanes over 5,700 kg get a size; ultralights and homebuilts, a large share of the Canadian register, mostly don't.
 
 ## Data quality
 

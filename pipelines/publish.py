@@ -57,7 +57,7 @@ def create_duckdb(publish_dir: Path, duckdb_path: Path) -> None:
         if not _quiet: console.print(f"[green]✓ Loaded {table_name}: {row_count:,} rows[/green]")
 
     # Optional tables imported outside the registry pipeline (no warning when absent)
-    optional_tables = ["aircraft_types"]  # from `hangar import-acd`
+    optional_tables = ["aircraft_types", "ca_aircraft"]  # from `hangar import-acd` / `import-ccarcs`
 
     for table_name in optional_tables:
         parquet_file = publish_dir / f"{table_name}.parquet"
@@ -467,10 +467,12 @@ def publish(
     
     if not _quiet: console.print(f"\n[bold cyan]Publishing data from {publish_dir}[/bold cyan]\n")
     
-    # Bring back aircraft_types from the saved ACD workbook if publish/ was cleaned
+    # Bring back aircraft_types / ca_aircraft from their saved sources if publish/ was cleaned
     from pipelines.aircraft_types import restore_aircraft_types
+    from pipelines.ccarcs import restore_ca_aircraft
 
     restore_aircraft_types(data_root, quiet=_quiet)
+    restore_ca_aircraft(data_root, quiet=_quiet)
 
     # Create DuckDB
     duckdb_path = publish_dir / "registry.duckdb"

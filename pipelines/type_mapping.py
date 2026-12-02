@@ -4,8 +4,10 @@
 - iata_aircraft_types: IATA equipment code -> ICAO designator(s) (hangarbay/iata_types.py)
 - aircraft_sized: registry aircraft joined through make_model_icao to aircraft_types
 - iata_type_sizes: one row per IATA code with the size range of the types it covers
+- ca_make_model_icao / ca_aircraft_sized: the same for the Canadian register
+  (only once `hangar import-ccarcs` has been run)
 
-The two views exist only once `hangar import-acd` has been run.
+The size views exist only once `hangar import-acd` has been run.
 
 Both are rebuilt on every `hangar publish`; `hangar map-types` rebuilds them in
 an existing database (e.g. after editing sources/icao_type_overrides.csv).
@@ -28,6 +30,9 @@ IATA_TABLE = "iata_aircraft_types"
 IATA_SIZES_VIEW = "iata_type_sizes"
 OVERRIDES_RELPATH = Path("sources") / "icao_type_overrides.csv"
 IATA_OVERRIDES_RELPATH = Path("sources") / "iata_icao_overrides.csv"
+CA_TABLE = "ca_aircraft"
+CA_MAPPING_TABLE = "ca_make_model_icao"
+CA_SIZED_VIEW = "ca_aircraft_sized"
 
 
 def _has_table(conn: duckdb.DuckDBPyConnection, name: str) -> bool:
@@ -122,6 +127,28 @@ def create_iata_sizes_view(conn: duckdb.DuckDBPyConnection) -> bool:
     return True
 
 
+def create_ca_sized_view(conn: duckdb.DuckDBPyConnection) -> bool:
+    """Create ca_aircraft_sized if ca_aircraft, its mapping and aircraft_types exist."""
+    if not all(_has_table(conn, t) for t in (CA_TABLE, CA_MAPPING_TABLE, "aircraft_types")):
+        return False
+    conn.execute(f"""
+        CREATE OR REPLACE VIEW {CA_SIZED_VIEW} AS
+        SELECT
+            a.mark, a.registration, a.is_registered, a.status, a.mode_s_code_hex, a.year_mfr,
+            a.make, a.manufacturer, a.model, a.category, a.weight_kg, a.owner_name,
+            x.icao_code, x.match_source, x.match_rule,
+            t.icao_code_letter, t.adg, t.tdg, t.aac, t.icao_wtc,
+            t.wingspan_ft, t.wingspan_m, t.length_ft, t.tail_height_ft, t.mtow_lb
+        FROM {CA_TABLE} a
+        LEFT JOIN {CA_MAPPING_TABLE} x
+          ON x.make IS NOT DISTINCT FROM a.make
+         AND x.manufacturer IS NOT DISTINCT FROM a.manufacturer
+         AND x.model IS NOT DISTINCT FROM a.model
+        LEFT JOIN aircraft_types t ON t.icao_code = x.icao_code
+    """)
+    return True
+
+
 def create_size_views(conn: duckdb.DuckDBPyConnection) -> list[str]:
     """Create whichever size views the database has the tables for. Returns their names."""
     created = []
@@ -129,7 +156,40 @@ def create_size_views(conn: duckdb.DuckDBPyConnection) -> list[str]:
         created.append(SIZED_VIEW)
     if create_iata_sizes_view(conn):
         created.append(IATA_SIZES_VIEW)
+    if create_ca_sized_view(conn):
+        created.append(CA_SIZED_VIEW)
     return created
+
+
+def build_ca_mapping(conn: duckdb.DuckDBPyConnection, data_root: Path,
+                     quiet: bool = False, mapper: TypeMapper | None = None) -> int:
+    """(Re)create ca_make_model_icao for the Canadian register. Returns mapped combinations.
+
+    Tries the common name ("Cessna") first, then the ID-plate manufacturer, since
+    either can carry the maker group (e.g. "Dehavilland" vs "Boeing of Canada").
+    No-op when ca_aircraft hasn't been imported.
+    """
+    if not _has_table(conn, CA_TABLE):
+        return 0
+    say = (lambda msg: None) if quiet else console.print
+    mapper = mapper or TypeMapper(overrides_path=data_root / OVERRIDES_RELPATH)
+    combos = conn.execute(
+        f"SELECT DISTINCT make, manufacturer, model FROM {CA_TABLE}"
+    ).fetchall()
+    rows = []
+    for make, manufacturer, model in combos:
+        match = mapper.match(make, model) or mapper.match(manufacturer, model)
+        if match is not None:
+            rows.append((make, manufacturer, model, match.icao_code, match.source, match.rule))
+    frame = pd.DataFrame(rows, columns=["make", "manufacturer", "model",
+                                        "icao_code", "match_source", "match_rule"])
+    conn.register("_ca_mapping_df", frame)
+    try:
+        conn.execute(f"CREATE OR REPLACE TABLE {CA_MAPPING_TABLE} AS SELECT * FROM _ca_mapping_df")
+    finally:
+        conn.unregister("_ca_mapping_df")
+    say(f"[green]✓ Mapped {len(frame):,} of {len(combos):,} Canadian make/model combinations[/green]")
+    return len(frame)
 
 
 def build_iata_table(conn: duckdb.DuckDBPyConnection, data_root: Path, quiet: bool = False) -> int:
@@ -174,6 +234,7 @@ def build_type_mapping(conn: duckdb.DuckDBPyConnection, data_root: Path,
     say(f"[green]✓ Mapped {len(mapping):,} of {len(make_model):,} make/model codes to ICAO types[/green]")
 
     build_iata_table(conn, data_root, quiet=quiet)
+    build_ca_mapping(conn, data_root, quiet=quiet, mapper=mapper)
 
     views = create_size_views(conn)
     if views:

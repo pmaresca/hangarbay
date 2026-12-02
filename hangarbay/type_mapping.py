@@ -212,7 +212,7 @@ RULES: list[Rule] = [
     _rule("embraer_110", "EMBRAER", r"EMB-110[A-Z0-9]*", "E110"),
 
     # ---- Bombardier / Canadair / de Havilland Canada / Learjet ----
-    _rule("bombardier_cl600", "BOMBARDIER", r"CL-600-(1A11|2A12|2B16|2B19|2C10|2C11|2D15|2D24|2E25)(?:\s?\(.*)?",
+    _rule("bombardier_cl600", "BOMBARDIER", r"CL-600[- ](1A11|2A12|2B16|2B19|2C10|2C11|2D15|2D24|2E25)(?:\s?\(.*)?",
           _lookup({
               "1A11": "CL60", "2A12": "CL60", "2B16": "CL60",   # Challenger 600/601/604/605/650
               "2B19": "CRJ2",                                   # CRJ100/200/440
@@ -223,12 +223,14 @@ RULES: list[Rule] = [
               "2E25": "CRJX",                                   # CRJ1000
           })),
     # BD-100-1A10 covers the Challenger 300 and 350 (ICAO CL30 / CL35); both are code B
-    _rule("bombardier_challenger_300", "BOMBARDIER", r"BD-100-1A10", "CL30"),
+    _rule("bombardier_challenger_300", "BOMBARDIER", r"BD-100-1A10(?: ?\((CL3[05])\))?",
+          lambda m: m.group(1) or "CL30"),  # the Canadian register names the variant
     _rule("bombardier_global", "BOMBARDIER", r"BD-700-(1A10|1A11|2A12|2A13)",
           _lookup({"1A10": "GLEX", "1A11": "GL5T", "2A12": "GL7T", "2A13": "GL8T"})),
-    _rule("dhc_8", "BOMBARDIER", r"DHC-8-([1-4])\d{2}[A-Z]*",
+    # Boeing owned de Havilland Canada 1986-92, so some Dash 8s are registered under BOEING
+    _rule("dhc_8", "BOMBARDIER BOEING", r"DHC-8-([1-4])\d{2}[A-Z]*",
           lambda m: {"1": "DH8A", "2": "DH8B", "3": "DH8C", "4": "DH8D"}[m.group(1)]),
-    _rule("dhc_6", "BOMBARDIER", r"DHC-6(?:-\d{3})?(?: TWIN OTTER)?", "DHC6"),
+    _rule("dhc_6", "BOMBARDIER", r"DHC-6(?:-\d{3}| SERIES \d{3})?(?: TWIN OTTER)?", "DHC6"),
     _rule("dhc_7", "BOMBARDIER", r"DHC-7(?:-\d{3})?", "DHC7"),
     _rule("learjet", "BOMBARDIER", r"(?:LEARJET |LJ-?)?(23|24|25|28|29|31|35|36|40|45|55|60|70|75)[A-Z]*",
           # Doc 8643 and the ACD list the Learjet 36 under LJ35
@@ -250,9 +252,9 @@ RULES: list[Rule] = [
                    "50": "FA50", "20": "FA20", "10": "FA10"})),
 
     # ---- Turboprops with model-number families ----
-    _rule("atr_72", "ATR", r"ATR[ -]?72-(20[12]|21[12]A?)",
+    _rule("atr_72", "ATR", r"ATR[ -]?72[ -](20[12]|21[12]A?)",
           lambda m: "AT76" if m.group(1).endswith("A") else ("AT72" if m.group(1).startswith("20") else "AT73")),
-    _rule("atr_42", "ATR", r"ATR[ -]?42-(300|320|400|500|600)",
+    _rule("atr_42", "ATR", r"ATR[ -]?42[ -](300|320|400|500|600)",
           _lookup({"300": "AT43", "320": "AT43", "400": "AT44", "500": "AT45", "600": "AT46"})),
     _rule("pilatus_pc12", "PILATUS", r"PC-12(?:/\d{2}[A-Z]?)?", "PC12"),
     _rule("saab_340", "SAAB", r"(?:SAAB )?(?:SF-?)?340[AB]?(?: ?PLUS)?", "SF34"),
@@ -271,10 +273,17 @@ RULES: list[Rule] = [
     _rule("hawker_125", "BEECH", r"HAWKER (750|800|800XP|850XP|900XP|1000)",
           lambda m: "H25C" if m.group(1) == "1000" else "H25B"),
     _rule("bae_146", "BAE", r"(?:BAE )?146[- ](?:SERIES )?([123])00A?", lambda m: f"B46{m.group(1)}"),
-    _rule("avro_rj", "BAE", r"(?:AVRO )?146-RJ(70|85|100)A?",
+    _rule("avro_rj", "BAE", r"(?:AVRO |BAE SYSTEMS )?(?:146[- ](?:SERIES )?)?-?RJ ?(70|85|100)A?",
           _lookup({"70": "RJ70", "85": "RJ85", "100": "RJ1H"})),
-    _rule("bae_jetstream", "BAE", r"(?:BAE )?JETSTREAM (3101|3201|4101)",
-          _lookup({"3101": "JS31", "3201": "JS32", "4101": "JS41"})),
+    _rule("bae_jetstream", "BAE", r"(?:BAE )?JETSTREAM (?:MODEL )?(31\d{2}|32\d{2}|41\d{2})",
+          lambda m: {"31": "JS31", "32": "JS32", "41": "JS41"}[m.group(1)[:2]]),
+
+    _rule("cessna_citation_named", "CESSNA",
+          r"(500|501|510|525[ABC]?|550|551|S550|560|560XLS?|650|680A?|700|750) CITATION.*",
+          _lookup({"500": "C500", "501": "C501", "510": "C510", "525": "C525", "525A": "C25A",
+                   "525B": "C25B", "525C": "C25C", "550": "C550", "551": "C551", "S550": "C550",
+                   "560": "C560", "560XL": "C56X", "560XLS": "C56X", "650": "C650",
+                   "680": "C680", "680A": "C68A", "700": "C700", "750": "C750"})),
 
     # ==== General aviation ====================================================
     # Model strings come straight from the FAA registry; ICAO designators from
@@ -343,7 +352,7 @@ RULES: list[Rule] = [
 
     # ---- Beech ----
     _rule("beech_musketeer_19", "BEECH", r"A23-19|19A|B19|M19A", "BE19"),
-    _rule("beech_musketeer_23", "BEECH", r"[ABC]?23(?:-24|A)?", "BE23"),
+    _rule("beech_musketeer_23", "BEECH", r"[ABC]? ?23(?:-24|A)?", "BE23"),
     _rule("beech_sierra", "BEECH", r"[ABC]24R", "BE24"),
     _rule("beech_bonanza_33", "BEECH", r"(?:35-)?[A-H]?33[A-C]?", "BE33"),
     _rule("beech_bonanza_35", "BEECH", r"[A-V]?35[AB]?|35R", "BE35"),

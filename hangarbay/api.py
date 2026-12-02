@@ -309,6 +309,24 @@ def import_acd(xlsx_path: str | Path, quiet: bool = False) -> Path:
     return import_acd_pipeline(Path(xlsx_path), data_root=data_dir, quiet=quiet)
 
 
+def import_ccarcs(source_dir: str | Path, quiet: bool = False) -> Path:
+    """Import Transport Canada's Canadian Civil Aircraft Register as `ca_aircraft`.
+
+    Point it at the unzipped register dump (the folder with carscurr.txt and
+    carsownr.txt). Once `aircraft_types` is imported too, `ca_aircraft_sized`
+    gives each Canadian aircraft's ICAO type and size.
+
+    Example:
+        >>> import hangarbay as hb
+        >>> hb.import_ccarcs("~/Downloads/ccarcsdb")
+        >>> hb.query("SELECT registration, icao_code, icao_code_letter FROM ca_aircraft_sized LIMIT 5")
+    """
+    from pipelines.ccarcs import import_ccarcs as import_ccarcs_pipeline
+
+    data_dir = config.ensure_data_dir()
+    return import_ccarcs_pipeline(Path(source_dir), data_root=data_dir, quiet=quiet)
+
+
 def get_connection(read_only: bool = True) -> duckdb.DuckDBPyConnection:
     """Get a DuckDB connection to the aircraft database.
     

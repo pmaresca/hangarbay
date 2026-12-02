@@ -207,6 +207,18 @@ def test_map_make_model(maker, model, expected):
         ("MITSUBISHI", "MU-2B-60", "MU2"),
         ("DEHAVILLAND", "DHC-2 MK. I(L20A)", "DHC2"),
         ("DEHAVILLAND", "DHC-3", "DHC3"),
+        # Spellings seen in the Canadian register and older FAA records
+        ("Dehavilland", "DHC-6 SERIES 300", "DHC6"),
+        ("BOEING", "DHC-8-102", "DH8A"),
+        ("AEROSPATIALE/ATR", "ATR 72 202", "AT72"),
+        ("Beech", "C 23", "BE23"),
+        ("Bombardier", "BD-100-1A10 (CL35)", "CL35"),
+        ("Bombardier", "BD-100-1A10 (CL30)", "CL30"),
+        ("Bombardier", "CL-600 2B19 (Series 200)", "CRJ2"),
+        ("Cessna", "560 CITATION ULTRA", "C560"),
+        ("British Aerospace", "JETSTREAM MODEL 3212", "JS32"),
+        ("British Aerospace", "Avro 146 Series RJ100", "RJ1H"),
+        ("BAE SYSTEMS (OPERATIONS) LIMIT", "BAE SYSTEMS RJ85", "RJ85"),
     ],
 )
 def test_map_general_aviation(maker, model, expected):

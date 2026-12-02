@@ -17,6 +17,7 @@ from hangarbay.api import (
     fleet,
     get_connection,
     import_acd,
+    import_ccarcs,
     list_tables,
     load_data,
     query,
@@ -35,6 +36,7 @@ __all__ = [
     "update",
     "status",
     "import_acd",
+    "import_ccarcs",
     # Query functions
     "search",
     "fleet",

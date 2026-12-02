@@ -167,6 +167,30 @@ def import_acd(
         raise typer.Exit(code=1)
 
 
+@app.command("import-ccarcs")
+def import_ccarcs(
+    source_dir: Path = typer.Argument(..., help="Folder with carscurr.txt and carsownr.txt"),
+    data_root: Path = typer.Option(Path("data"), help="Root data directory"),
+):
+    """Import Transport Canada's Canadian Civil Aircraft Register as ca_aircraft.
+
+    Download and unzip the register dump (ccarcsdb) from Transport Canada's
+    Canadian Civil Aircraft Register site first.
+    """
+    from pipelines.ccarcs import import_ccarcs as import_ccarcs_pipeline
+
+    try:
+        parquet_path = import_ccarcs_pipeline(source_dir, data_root=data_root)
+        console.print(f"[green]Import complete: {parquet_path}[/green]")
+        console.print(
+            "[cyan]Try:[/cyan] hangar sql \"SELECT registration, model, icao_code, icao_code_letter "
+            "FROM ca_aircraft_sized WHERE owner_name = 'Air Canada' LIMIT 10\""
+        )
+    except Exception as e:
+        console.print(f"[red]Error: {e}[/red]")
+        raise typer.Exit(code=1)
+
+
 @app.command("map-types")
 def map_types(
     data_root: Path = typer.Option(Path("data"), help="Root data directory"),
