@@ -1,4 +1,4 @@
-"""hangarbay - FAA aircraft registry data pipeline.
+"""hangarbay - aircraft registry data: US (FAA) and Canadian registrations, ICAO types and sizes.
 
 Public API for Python notebooks and scripts.
 

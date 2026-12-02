@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "hangarbay"
 version = "0.5.1"
-description = "A reproducible workflow for the FAA aircraft registry"
+description = "Clean, queryable aircraft registry data: US (FAA) and Canadian registrations, ICAO types and sizes"
 authors = [{name = "Matt Stiles", email = "stiles@users.noreply.github.com"}]
 readme = "README.md"
 license = {text = "MIT"}

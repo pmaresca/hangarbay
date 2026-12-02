@@ -1,10 +1,21 @@
 # Hangarbay
 
-**Stop struggling with FAA registration data.** Get clean, queryable aircraft registry tables in seconds.
+**Stop struggling with aircraft registry data.** Get clean, queryable registration, type and size tables in seconds.
 
-Hangarbay downloads, normalizes and indexes the complete [FAA aircraft registry](https://www.faa.gov/licenses_certificates/aircraft_certification/aircraft_registry/releasable_aircraft_download) so you can skip straight to analysis. No more hunting for files to download, or joining fragmented tables, or decoding cryptic lookup relationships. One command gets you 307,000+ aircraft registrations, owners and specifications ready to query with SQL or pandas.
+Hangarbay downloads, normalizes and indexes public aircraft registries and reference data so you can skip straight to analysis. No more hunting for files to download, joining fragmented tables or decoding cryptic lookup relationships: look up a tail number, list an operator's fleet, or ask which aircraft are a given ICAO size, with SQL, pandas or the command line.
 
-This is a tool built for researchers, data journalists and aviation analysts who need fast, reliable and repeatable workflows. 
+It started with the [FAA aircraft registry](https://www.faa.gov/licenses_certificates/aircraft_certification/aircraft_registry/releasable_aircraft_download) and is growing to cover more sources:
+
+| Source | What it adds | How to load it |
+|---|---|---|
+| [FAA aircraft registry](https://www.faa.gov/licenses_certificates/aircraft_certification/aircraft_registry/releasable_aircraft_download) (US) | ~320,000 registrations, owners, make/model and engine reference | `hangar update` |
+| [Transport Canada register](https://wwwapps.tc.gc.ca/Saf-Sec-Sur/2/CCARCS-RIACC/DDZip.aspx) (Canada) | ~35,000 registrations with make/model, status and Mode S | `hangar import-ccarcs` |
+| [FAA Aircraft Characteristics Database](https://www.faa.gov/airports/engineering/aircraft_char_database/) | Dimensions, ICAO code letter, ADG, TDG and wake category for ~390 types | `hangar import-acd` |
+| Bundled type mappings | Registry make/model → ICAO type designator; IATA equipment codes → ICAO | built in |
+
+Together they answer questions no single source does, such as "what size is N102DN?", "which of Air Canada's aircraft are code E?" or "what ICAO types does IATA `32S` cover?".
+
+It's built for researchers, data journalists, aviation analysts and airport operations teams who need fast, reliable and repeatable workflows. Adding another registry follows the same pattern as the existing ones; see [Adding a data source](#adding-a-data-source).
 
 ## Quick start
 
@@ -18,14 +29,20 @@ pip install hangarbay
 
 # One-time setup
 import hangarbay as hb
-hb.load_data()  # Downloads & processes FAA data to ~/.hangarbay/data/
+hb.load_data()  # Downloads & processes the FAA registry to ~/.hangarbay/data/
+
+# Optional sources
+hb.import_acd("~/Downloads/aircraft_data.xlsx")  # aircraft types and sizes
+hb.import_ccarcs()                               # Canadian register (downloads it)
 
 # Look up aircraft
 df = hb.search("N221LA")
+df = hb.search("C-FXCA")   # Canadian registrations too
 
 # Find fleets
 fleet = hb.fleet("United Airlines")
 fleet = hb.fleet("LAPD|Los Angeles Police", state="CA")
+fleet = hb.fleet("Air Canada|Westjet", size="D-E")   # by ICAO size
 
 # Custom SQL
 df = hb.query("""
@@ -47,7 +64,7 @@ print(f"Data is {info['age_days']} days old")
 # Install
 pip install hangarbay
 
-# Run the full pipeline (< 1 minute, depending on your connection)
+# Build the core database from the FAA registry (< 1 minute, depending on your connection)
 hangar update     # Download, normalize and publish (in one step)
 
 # Or run steps individually
@@ -55,25 +72,29 @@ hangar fetch      # Download FAA data
 hangar normalize  # Parse to typed Parquet tables
 hangar publish    # Build DuckDB + SQLite FTS indexes
 
-# Optional: add ICAO type, size and design groups (see below)
-hangar import-acd ~/Downloads/aircraft_data.xlsx
+# Optional sources
+hangar import-acd ~/Downloads/aircraft_data.xlsx   # aircraft types and sizes (see below)
+hangar import-ccarcs                               # Canadian register (downloads it)
 
 # Check data status and age
 hangar status
 
 # Start querying!
 hangar search N757AF
+hangar search C-FXCA
+hangar fleet "Delta" --size E
 hangar sql "SELECT COUNT(*) FROM aircraft"
 ```
 
 ## What this does
 
-Hangarbay downloads FAA aircraft registration data, normalizes it into typed tables and provides fast SQL querying:
+Hangarbay downloads registry and reference data, normalizes it into typed tables and provides fast SQL querying:
 
-- **307K+ aircraft registrations** with owner and address information
-- **93K+ make/model references** (Cessna, Piper, Boeing, etc.)
-- **4,700+ engine specifications** (horsepower, type, manufacturer)
-- **ICAO type designators and size classes** (ICAO code letter, ADG) by tail number or IATA equipment code, via the optional FAA Aircraft Characteristics Database
+- **US registrations** (FAA): ~320,000 aircraft with owner and address information, 94,000+ make/model references and 4,700+ engine specifications
+- **Canadian registrations** (Transport Canada): ~35,000 aircraft with make/model, status, Mode S address and owner (optional)
+- **ICAO type designators** for registry aircraft, mapped from free-text make/model, covering airline, business, GA, ag and warbird types
+- **Size classes** (ICAO code letter, ADG, TDG, wake category) and dimensions by tail number or IATA equipment code, via the FAA Aircraft Characteristics Database (optional)
+- **One query surface** across sources: `hangar search` and `hangar fleet` cover every imported registry
 - **DuckDB** for analytical SQL queries (sub-second on 300K+ rows)
 - **SQLite FTS5** for full-text search by owner name or address
 - **Parquet** files for efficient columnar storage
@@ -82,8 +103,8 @@ Hangarbay downloads FAA aircraft registration data, normalizes it into typed tab
 
 ## Features
 
-### N-Number lookup
-Look up any aircraft registration with decoded status codes and human-readable output:
+### Registration lookup
+Look up any aircraft registration with decoded status codes and human-readable output. US N-numbers come from the FAA registry; Canadian registrations (`C-FXCA`, `CGTAT`) from the Transport Canada register once it's imported:
 
 ```bash
 hangar search N221LA
@@ -215,7 +236,7 @@ hangar sql "SELECT * FROM status_codes LIMIT 3" --output-format csv
 
 ### Available tables
 
-**Core Tables:**
+**US registry (FAA), built by `hangar update`:**
 - **aircraft** - Current registration facts (N-number, serial, make/model, year, status)
 - **registrations** - Canonical registration state (type, status, dates)
 - **owners** - Owner records with raw and standardized addresses
@@ -232,19 +253,25 @@ hangar sql "SELECT * FROM status_codes LIMIT 3" --output-format csv
 - **airworthiness_classes** - Airworthiness certificate class lookups  
 - **owner_types** - Owner type code lookups
 
-**Type Mapping Tables (built on every publish):**
-- **make_model_icao** - Registry make/model → ICAO type designator
+**Canadian registry (Transport Canada), built by `hangar import-ccarcs`:**
+- **ca_aircraft** - One row per Canadian mark: make/model, status, Mode S, owner
+- **ca_make_model_icao** - Canadian make/model → ICAO type designator
+
+**Aircraft types and sizes, built by `hangar import-acd`:**
+- **aircraft_types** - FAA Aircraft Characteristics Database, keyed by ICAO type designator (see below)
+
+**Type mapping, built on every publish:**
+- **make_model_icao** - US registry make/model → ICAO type designator
 - **iata_aircraft_types** - IATA equipment code → ICAO type designator
 
-**Optional Tables and Views (need `hangar import-acd`):**
-- **aircraft_types** - FAA Aircraft Characteristics Database, keyed by ICAO type designator (see below)
-- **aircraft_sized** - Registry aircraft with ICAO type, code letter, ADG and dimensions, by tail number
+**Sized views (once `aircraft_types` is imported):**
+- **aircraft_sized** - US aircraft with ICAO type, code letter, ADG and dimensions, by tail number
+- **ca_aircraft_sized** - The same for Canadian aircraft
 - **iata_type_sizes** - IATA equipment codes rolled up to a size (or a size range for group codes)
-- **ca_aircraft** / **ca_aircraft_sized** - Transport Canada register, with ICAO type and size (need `hangar import-ccarcs`)
 
 ### Aircraft characteristics (ICAO type, size and design groups)
 
-The registry describes aircraft by FAA make/model text (`AIRBUS A321-211`). It doesn't carry ICAO type designators or dimensions. The FAA's [Aircraft Characteristics Database](https://www.faa.gov/airports/engineering/aircraft_char_database/) (ACD) fills that in for about 390 common types: wingspan, length, tail height, MTOW, approach category (AAC), Airplane Design Group (ADG), Taxiway Design Group (TDG) and wake categories.
+Registries describe aircraft by free-text make/model (`AIRBUS A321-211`), not ICAO type designators or dimensions. The FAA's [Aircraft Characteristics Database](https://www.faa.gov/airports/engineering/aircraft_char_database/) (ACD) fills that in for about 390 common types: wingspan, length, tail height, MTOW, approach category (AAC), Airplane Design Group (ADG), Taxiway Design Group (TDG) and wake categories.
 
 The ACD's download link changes between releases, so download the .xlsx from the FAA page and import it:
 
@@ -369,24 +396,34 @@ If the raw download manifest is missing (for example after `make clean-all`), pu
 
 ## Architecture
 
-```
-FAA Data (MASTER, ACFTREF, ENGINE)
-    ↓ fetch (with SHA256 verification)
-Raw Text Files (275 MB)
-    ↓ normalize (PyArrow type casting)
-Typed Parquet Tables (36 MB)
-    ↓ publish (indexing + make/model and IATA → ICAO type mapping)
-DuckDB (106 MB) + SQLite FTS (55 MB)
-    ↓ query
-CLI / Python API
+Every source lands as Parquet in `data/publish/` and is loaded into one DuckDB database. The type mapping then ties each registry's make/model text to ICAO designators, which join to the size data.
 
-FAA Aircraft Characteristics Database (.xlsx, optional)
-    ↓ import-acd (SHA256 recorded)
-aircraft_types.parquet → aircraft_types table
-    → aircraft_sized and iata_type_sizes views
+```
+FAA registry (MASTER, ACFTREF, ENGINE)        Transport Canada register    FAA ACD (.xlsx)
+    ↓ fetch (SHA256 verified)                     ↓ import-ccarcs              ↓ import-acd
+    ↓ normalize (PyArrow type casting)            ↓ (download or folder)       ↓
+aircraft, owners, make/model, engines         ca_aircraft                  aircraft_types
+          (Parquet)                             (Parquet)                    (Parquet)
+          └──────────────────────────┬──────────────┴──────────────────────────┘
+                                     ↓ publish
+                     DuckDB (registry.duckdb) + SQLite FTS (owners)
+                                     ↓ type mapping (make/model → ICAO, IATA → ICAO)
+          aircraft_sized · ca_aircraft_sized · iata_type_sizes
+                                     ↓
+                            CLI / Python API / SQL
 ```
 
-`hangar map-types` rebuilds just the type mapping (after editing override CSVs) without a full publish.
+`hangar map-types` rebuilds just the type mapping (after editing override CSVs) without a full publish. Optional sources are copied to `data/sources/` when imported, so `make clean` followed by `hangar publish` brings them back.
+
+## Adding a data source
+
+New registries follow the pattern of the Canadian import:
+
+1. **Parser** (`hangarbay/<source>.py`): read the published files into one row per aircraft with at least `registration`, `make`, `model` and a status flag. Keep it free of I/O beyond reading, so it's easy to test.
+2. **Pipeline** (`pipelines/<source>.py`): download or read the source, save a copy to `data/sources/<source>/`, write `data/publish/<table>.parquet` plus `_meta/<table>.json` (file hashes, row counts), and a `restore_*` function so `publish` can rebuild it after `make clean`.
+3. **Type mapping**: map the source's make/model to ICAO designators with the shared `TypeMapper` (see `build_ca_mapping` in `pipelines/type_mapping.py`) and add a `<table>_sized` view. New spellings usually need a rule or a seed exception plus a test case in `tests/test_type_mapping.py`.
+4. **Search and fleet**: teach `canadian_mark`-style registration parsing and `build_fleet_query` about the new table.
+5. **Licence**: note the source's terms in this README, and leave choices about personal data (such as private owners' names) to the user, with a conservative default.
 
 ## Development
 
