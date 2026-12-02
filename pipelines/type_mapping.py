@@ -135,7 +135,7 @@ def create_ca_sized_view(conn: duckdb.DuckDBPyConnection) -> bool:
         CREATE OR REPLACE VIEW {CA_SIZED_VIEW} AS
         SELECT
             a.mark, a.registration, a.is_registered, a.status, a.mode_s_code_hex, a.year_mfr,
-            a.make, a.manufacturer, a.model, a.category, a.weight_kg, a.owner_name,
+            a.make, a.manufacturer, a.model, a.category, a.weight_kg, a.owner_type, a.owner_name,
             x.icao_code, x.match_source, x.match_rule,
             t.icao_code_letter, t.adg, t.tdg, t.aac, t.icao_wtc,
             t.wingspan_ft, t.wingspan_m, t.length_ft, t.tail_height_ft, t.mtow_lb
@@ -277,6 +277,12 @@ def map_types(data_root: Path = Path("data"), quiet: bool = False) -> dict:
     duckdb_path = data_root / "publish" / "registry.duckdb"
     if not duckdb_path.exists():
         raise FileNotFoundError(f"{duckdb_path} not found; run 'hangar update' first")
+
+    # Rebuild ca_aircraft if it was imported by an older version (imported here:
+    # pipelines.ccarcs imports this module)
+    from pipelines.ccarcs import restore_ca_aircraft
+    restore_ca_aircraft(data_root, quiet=quiet, refresh_db=True)
+
     conn = duckdb.connect(str(duckdb_path))
     try:
         build_type_mapping(conn, data_root, quiet=quiet)

@@ -15,6 +15,8 @@ forbids linking the data with other databases to identify individuals.
 
 from __future__ import annotations
 
+import csv
+import warnings
 from pathlib import Path
 
 import pandas as pd
@@ -43,6 +45,16 @@ OWNR_COLUMNS = [
     "PROVINCE_OR_STATE_E", "PROVINCE_OR_STATE_F", "POSTAL_CODE", "COUNTRY_E", "COUNTRY_F",
     "TYPE_OF_OWNER_E", "TYPE_OF_OWNER_F", "ACTIVE_FLAG", "CARE_OF", "REGION_E", "REGION_F",
     "OWNER_NAME_OLD_FORMAT", "MAIL_RECIPIENT", "TRIMMED_MARK",
+]
+
+# Owner types (TYPE_OF_OWNER_E): only organizations keep names and addresses.
+# Anything else, including blank or unexpected values, is treated as private.
+ORG_OWNER_TYPES = {"ENTITY"}
+KNOWN_OWNER_TYPES = {"ENTITY", "INDIVIDUAL"}
+# Fields that identify a private owner; blanked for non-organizations
+PRIVATE_OWNER_FIELDS = [
+    "FULL_NAME", "TRADE_NAME", "STREET_NAME", "STREET_NAME2", "CITY", "POSTAL_CODE",
+    "CARE_OF", "OWNER_NAME_OLD_FORMAT",
 ]
 
 OUTPUT_COLUMNS = [
@@ -81,6 +93,34 @@ def _number(value: str, kind=float):
         return None
 
 
+def is_organization(owner_type: pd.Series) -> pd.Series:
+    return owner_type.fillna("").str.strip().str.upper().isin(ORG_OWNER_TYPES)
+
+
+def redact_owners(owners: pd.DataFrame) -> pd.DataFrame:
+    """Blank private owners' identifying fields; organizations are left as they are.
+
+    Warns about owner types other than Entity/Individual, which are treated as private.
+    """
+    types = owners["TYPE_OF_OWNER_E"].fillna("").str.strip()
+    unknown = sorted(set(types[(types != "") & ~types.str.upper().isin(KNOWN_OWNER_TYPES)]))
+    if unknown:
+        warnings.warn(
+            f"Unknown CCARCS owner types {unknown}; treating them as private (names dropped)",
+            stacklevel=2,
+        )
+    out = owners.copy()
+    private = ~is_organization(types)
+    out.loc[private, PRIVATE_OWNER_FIELDS] = ""
+    return out
+
+
+def write_owners(owners: pd.DataFrame, path: Path) -> None:
+    """Write an owners frame in the dump's own format (headerless, quoted, cp1252)."""
+    with open(path, "w", encoding=ENCODING, errors="replace", newline="") as f:
+        csv.writer(f, quoting=csv.QUOTE_ALL).writerows(owners[OWNR_COLUMNS].itertuples(index=False))
+
+
 def primary_owners(owners: pd.DataFrame) -> pd.DataFrame:
     """One owner per mark: active rows first, then the mail recipient, then file order."""
     o = owners.assign(
@@ -94,18 +134,17 @@ def primary_owners(owners: pd.DataFrame) -> pd.DataFrame:
 def parse_ccarcs(curr: pd.DataFrame, owners: pd.DataFrame) -> pd.DataFrame:
     """Turn raw carscurr/carsownr frames into the ca_aircraft table."""
     curr = curr[curr["TRIMMED_MARK"] != ""]
-    own = primary_owners(owners)
+    own = primary_owners(redact_owners(owners))
     marks = curr["TRIMMED_MARK"].str.upper()
 
     def owner(col):
         return marks.map(own[col]).fillna("").replace("", None)
 
     owner_type = owner("TYPE_OF_OWNER_E")
-    is_org = owner_type == "Entity"
 
     def org_only(col):
         # Names and cities only for organizations; see the module docstring
-        return owner(col).where(is_org, None)
+        return owner(col).where(is_organization(owner_type), None)
 
     out = pd.DataFrame({
         "mark": marks,
@@ -145,11 +184,15 @@ def parse_ccarcs(curr: pd.DataFrame, owners: pd.DataFrame) -> pd.DataFrame:
     return out[OUTPUT_COLUMNS].reset_index(drop=True)
 
 
-def read_ccarcs(directory: str | Path) -> pd.DataFrame:
-    """Read a CCARCS dump directory into the ca_aircraft table."""
+def read_raw(directory: str | Path) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Read carscurr.txt and carsownr.txt as raw (stripped) frames."""
     directory = Path(directory).expanduser()
     for name in (CURR_FILE, OWNR_FILE):
         if not (directory / name).exists():
             raise FileNotFoundError(f"{directory / name} not found (expected a CCARCS dump folder)")
-    return parse_ccarcs(_read(directory / CURR_FILE, CURR_COLUMNS),
-                        _read(directory / OWNR_FILE, OWNR_COLUMNS))
+    return _read(directory / CURR_FILE, CURR_COLUMNS), _read(directory / OWNR_FILE, OWNR_COLUMNS)
+
+
+def read_ccarcs(directory: str | Path) -> pd.DataFrame:
+    """Read a CCARCS dump directory into the ca_aircraft table."""
+    return parse_ccarcs(*read_raw(directory))

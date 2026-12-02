@@ -16,10 +16,8 @@ ca_aircraft_sized view.
 """
 
 import hashlib
-import html
 import io
 import json
-import re
 import shutil
 import tempfile
 import zipfile
@@ -31,7 +29,9 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from rich.console import Console
 
-from hangarbay.ccarcs import CURR_FILE, OWNR_FILE, read_ccarcs
+from html.parser import HTMLParser
+
+from hangarbay.ccarcs import CURR_FILE, OWNR_FILE, parse_ccarcs, read_raw, redact_owners, write_owners
 
 console = Console()
 
@@ -41,6 +41,8 @@ DOWNLOAD_URL = "https://wwwapps.tc.gc.ca/Saf-Sec-Sur/2/CCARCS-RIACC/DDZip.aspx"
 DOWNLOAD_BUTTON = "ctl00$ContentPlaceHolder1$btnDownload"
 SOURCE_RELDIR = Path("sources") / "ccarcs"
 LAYOUT_FILE = "carslayout.txt"
+# Bump when ca_aircraft's columns or redaction change; older Parquet files are rebuilt
+SCHEMA_MARKER_COLUMN = "owner_type"
 
 
 def _sha256(path: Path) -> str:
@@ -51,17 +53,37 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+class _FormInputs(HTMLParser):
+    """Collect <input> name/value/type inside the form with id="form1", in any attribute order."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.in_form = False
+        self.found_form = False
+        self.inputs: list[dict] = []
+
+    def handle_starttag(self, tag, attrs):
+        a = {k.lower(): (v or "") for k, v in attrs}
+        if tag == "form" and a.get("id") == "form1":
+            self.in_form = self.found_form = True
+        elif tag == "input" and self.in_form:
+            self.inputs.append(a)
+
+    def handle_endtag(self, tag):
+        if tag == "form":
+            self.in_form = False
+
+
 def download_form_fields(page_html: str) -> dict[str, str]:
     """Hidden ASP.NET fields of the download form, plus the Download button."""
-    form = re.search(r'<form[^>]*id="form1".*?</form>', page_html, re.S | re.I)
-    if not form:
+    parser = _FormInputs()
+    parser.feed(page_html)
+    if not parser.found_form:
         raise ValueError("CCARCS download page has no download form (has the page changed?)")
-    fields = {
-        name: html.unescape(value)
-        for name, value in re.findall(
-            r'<input[^>]*type="hidden"[^>]*name="([^"]+)"[^>]*value="([^"]*)"', form.group(0), re.I)
-    }
-    if "__VIEWSTATE" not in fields or DOWNLOAD_BUTTON not in form.group(0):
+    fields = {i["name"]: i.get("value", "") for i in parser.inputs
+              if i.get("type", "").lower() == "hidden" and i.get("name")}
+    names = {i.get("name") for i in parser.inputs}
+    if "__VIEWSTATE" not in fields or DOWNLOAD_BUTTON not in names:
         raise ValueError("CCARCS download form is missing expected fields (has the page changed?)")
     fields[DOWNLOAD_BUTTON] = "Download"
     return fields
@@ -77,10 +99,11 @@ def extract_dump(zip_bytes: bytes, dest: Path) -> Path:
     dest.mkdir(parents=True, exist_ok=True)
     found = set()
     for info in archive.infolist():
-        name = Path(info.filename).name  # ignore any folders in the archive
-        if name.lower() in wanted and not info.is_dir():
-            (dest / name.lower()).write_bytes(archive.read(info))
-            found.add(name.lower())
+        # Base name only (ignores folders, including Windows-style "a\\b" paths)
+        name = info.filename.replace("\\", "/").rsplit("/", 1)[-1].lower()
+        if name in wanted and not info.is_dir():
+            (dest / name).write_bytes(archive.read(info))
+            found.add(name)
     missing = {CURR_FILE, OWNR_FILE} - found
     if missing:
         raise ValueError(f"CCARCS zip is missing {sorted(missing)}")
@@ -101,6 +124,9 @@ def download_ccarcs(dest: Path, timeout: int = 600, quiet: bool = False) -> Path
     page.raise_for_status()
     response = session.post(DOWNLOAD_URL, data=download_form_fields(page.text), timeout=timeout)
     response.raise_for_status()
+    if "html" in response.headers.get("content-type", "").lower():
+        raise ValueError("Transport Canada returned a web page instead of the zip; "
+                         "the download form may have changed")
     extract_dump(response.content, dest)
     say(f"[green]✓ Downloaded {len(response.content) / 1e6:.1f} MB[/green]")
     return dest
@@ -145,22 +171,29 @@ def import_ccarcs(
     say = (lambda msg: None) if quiet else console.print
 
     say(f"[cyan]Parsing {source_dir}...[/cyan]")
-    df = read_ccarcs(source_dir)
+    curr, owners = read_raw(source_dir)
+    df = parse_ccarcs(curr, owners)
     say(f"[green]✓ Parsed {len(df):,} Canadian aircraft "
         f"({int(df['is_registered'].sum()):,} currently registered)[/green]")
 
-    # Keep a copy for provenance and for rebuilding after `make clean`
+    # Keep a copy for provenance and for rebuilding after `make clean`. The owner
+    # file is saved with private owners' names and addresses blanked.
     saved_dir = data_root / SOURCE_RELDIR
     saved_dir.mkdir(parents=True, exist_ok=True)
     files = {}
-    for name in (CURR_FILE, OWNR_FILE, LAYOUT_FILE):
-        src = source_dir / name
+    for name in (CURR_FILE, LAYOUT_FILE):
+        src, dest = source_dir / name, saved_dir / name
         if not src.exists():
+            dest.unlink(missing_ok=True)  # don't leave a file from an older dump behind
             continue
-        dest = saved_dir / name
         if src.resolve() != dest.resolve():
             shutil.copy2(src, dest)
-        files[name] = {"sha256": _sha256(dest), "size_bytes": dest.stat().st_size}
+    write_owners(redact_owners(owners), saved_dir / OWNR_FILE)
+    for name in (CURR_FILE, OWNR_FILE, LAYOUT_FILE):
+        if (saved_dir / name).exists():
+            files[name] = {"sha256": _sha256(saved_dir / name),
+                           "size_bytes": (saved_dir / name).stat().st_size}
+    files[OWNR_FILE]["note"] = "private owners' names and addresses blanked"
 
     publish_dir = data_root / "publish"
     publish_dir.mkdir(parents=True, exist_ok=True)
@@ -194,13 +227,28 @@ def import_ccarcs(
     return parquet_path
 
 
-def restore_ca_aircraft(data_root: Path = Path("data"), quiet: bool = False) -> Optional[Path]:
-    """Rebuild publish/ca_aircraft.parquet from sources/ccarcs/ if it's missing."""
-    if (data_root / "publish" / f"{TABLE_NAME}.parquet").exists():
+def _parquet_is_current(path: Path) -> bool:
+    try:
+        return SCHEMA_MARKER_COLUMN in pq.read_schema(path).names
+    except Exception:
+        return False
+
+
+def restore_ca_aircraft(data_root: Path = Path("data"), quiet: bool = False,
+                        refresh_db: bool = False) -> Optional[Path]:
+    """Rebuild publish/ca_aircraft.parquet from sources/ccarcs/ if it's missing or outdated.
+
+    Outdated means written by an older hangarbay (before private owners' names
+    were dropped); rebuilding also redacts the saved owner file. Returns the
+    rebuilt path, or None if nothing was done.
+    """
+    parquet = data_root / "publish" / f"{TABLE_NAME}.parquet"
+    if parquet.exists() and _parquet_is_current(parquet):
         return None
     saved = data_root / SOURCE_RELDIR
     if not (saved / CURR_FILE).exists():
         return None
     if not quiet:
-        console.print(f"[cyan]Restoring {TABLE_NAME} from {SOURCE_RELDIR}...[/cyan]")
-    return import_ccarcs(saved, data_root=data_root, quiet=quiet, refresh_db=False)
+        reason = "outdated" if parquet.exists() else "missing"
+        console.print(f"[cyan]Rebuilding {TABLE_NAME} ({reason}) from {SOURCE_RELDIR}...[/cyan]")
+    return import_ccarcs(saved, data_root=data_root, quiet=quiet, refresh_db=refresh_db)

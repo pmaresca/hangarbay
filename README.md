@@ -325,7 +325,7 @@ This writes the `ca_aircraft` table: one row per mark (`registration` is `C-FXCA
 hangar sql "SELECT registration, model, icao_code, icao_code_letter FROM ca_aircraft_sized WHERE owner_name = 'Air Canada' LIMIT 10"
 ```
 
-Like the ACD, the dump is copied to `data/sources/ccarcs/`, kept on every `hangar publish` and rebuilt after `make clean`. With the December 2026 dump, about 87% of currently registered aeroplanes over 5,700 kg get a size; ultralights and homebuilts, a large share of the Canadian register, mostly don't.
+Like the ACD, the dump is saved to `data/sources/ccarcs/` (with private owners' names and addresses blanked in the saved `carsownr.txt`), kept on every `hangar publish` and rebuilt after `make clean`. A `ca_aircraft` table imported by an older hangarbay, which kept private owners' names, is rebuilt and redacted on the next `hangar publish` or `hangar map-types`. With the December 2026 dump, about 87% of currently registered aeroplanes over 5,700 kg get a size; ultralights and homebuilts, a large share of the Canadian register, mostly don't.
 
 ## Data quality
 

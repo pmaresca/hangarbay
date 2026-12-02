@@ -79,6 +79,19 @@ def test_primary_owner_prefers_active_mail_recipient(dump):
     assert pd.isna(df.at["GABC", "owner_name"])
 
 
+def test_owner_type_is_case_insensitive_and_unknown_types_warn():
+    from hangarbay.ccarcs import parse_ccarcs
+
+    curr = pd.DataFrame([_curr_row("FAAA", "Cessna", "172S"), _curr_row("FBBB", "Cessna", "172S")],
+                        columns=CURR_COLUMNS)
+    owners = pd.DataFrame([_owner_row("FAAA", "Flying Club", kind="ENTITY"),
+                           _owner_row("FBBB", "Mystery Owner", kind="Crown Corp")], columns=OWNR_COLUMNS)
+    with pytest.warns(UserWarning, match="Crown Corp"):
+        df = parse_ccarcs(curr, owners).set_index("mark")
+    assert df.at["FAAA", "owner_name"] == "Flying Club"
+    assert pd.isna(df.at["FBBB", "owner_name"])               # unknown type: treated as private
+
+
 def test_private_owners_are_not_kept(dump):
     df = read_ccarcs(dump).set_index("mark")
     assert df.at["GHBZ", "owner_type"] == "Individual"
@@ -126,6 +139,11 @@ def test_import_builds_mapping_and_sized_view(dump, tmp_path):
     ]
     assert (data_root / "sources" / "ccarcs" / "carscurr.txt").exists()
     assert (publish / "_meta" / "ca_aircraft.json").exists()
+
+    # The saved owner file has private owners blanked; organizations intact
+    saved_owners = (data_root / "sources" / "ccarcs" / "carsownr.txt").read_text(encoding="cp1252")
+    assert "Jane Q Private" not in saved_owners
+    assert "Air Canada" in saved_owners
 
     # `make clean` wipes publish/; the saved copy rebuilds the Parquet file
     (publish / "ca_aircraft.parquet").unlink()
@@ -197,6 +215,7 @@ def test_import_without_folder_downloads(dump, tmp_path, monkeypatch):
     class FakeResponse:
         def __init__(self, text="", content=b""):
             self.text, self.content = text, content
+            self.headers = {"content-type": "application/x-zip-compressed" if content else "text/html"}
 
         def raise_for_status(self):
             pass
@@ -221,3 +240,84 @@ def test_import_without_folder_downloads(dump, tmp_path, monkeypatch):
     assert posts and posts[0][ccarcs.DOWNLOAD_BUTTON] == "Download"
     assert len(pd.read_parquet(parquet)) == 4
     assert (data_root / "sources" / "ccarcs" / "carscurr.txt").exists()   # saved copy outlives the temp dir
+
+
+def test_outdated_import_is_rebuilt_and_redacted(dump, tmp_path):
+    """A Parquet file from before owner redaction (no owner_type) is rebuilt from sources."""
+    import shutil
+
+    from pipelines.ccarcs import restore_ca_aircraft
+
+    data_root = tmp_path / "data"
+    saved = data_root / "sources" / "ccarcs"
+    saved.mkdir(parents=True)
+    for name in ("carscurr.txt", "carsownr.txt"):
+        shutil.copy(dump / name, saved / name)               # raw, unredacted, as older versions saved it
+    publish = data_root / "publish"
+    publish.mkdir()
+    pd.DataFrame({"mark": ["GHBZ"], "owner_name": ["Jane Q Private"]}).to_parquet(publish / "ca_aircraft.parquet")
+
+    assert restore_ca_aircraft(data_root, quiet=True) == publish / "ca_aircraft.parquet"
+    df = pd.read_parquet(publish / "ca_aircraft.parquet").set_index("mark")
+    assert pd.isna(df.at["GHBZ", "owner_name"])
+    assert "Jane Q Private" not in (saved / "carsownr.txt").read_text(encoding="cp1252")
+    assert restore_ca_aircraft(data_root, quiet=True) is None   # now current
+
+
+def test_import_removes_stale_layout_file(dump, tmp_path):
+    from pipelines.ccarcs import import_ccarcs
+
+    data_root = tmp_path / "data"
+    (dump / "carslayout.txt").write_text("layout v1")
+    import_ccarcs(dump, data_root=data_root, quiet=True, refresh_db=False)
+    assert (data_root / "sources" / "ccarcs" / "carslayout.txt").exists()
+
+    (dump / "carslayout.txt").unlink()
+    import_ccarcs(dump, data_root=data_root, quiet=True, refresh_db=False)
+    assert not (data_root / "sources" / "ccarcs" / "carslayout.txt").exists()
+
+
+def test_download_form_fields_any_attribute_order():
+    from pipelines.ccarcs import DOWNLOAD_BUTTON, download_form_fields
+
+    page = """<form id="form1" method="post">
+    <input value="vs" name="__VIEWSTATE" type="hidden">
+    <input name='__EVENTVALIDATION' type='HIDDEN' value='ev'>
+    <input type="submit" name="ctl00$ContentPlaceHolder1$btnDownload" value="Download">
+    </form>"""
+    assert download_form_fields(page) == {
+        "__VIEWSTATE": "vs", "__EVENTVALIDATION": "ev", DOWNLOAD_BUTTON: "Download"}
+
+
+def test_extract_dump_windows_paths(tmp_path):
+    from pipelines.ccarcs import extract_dump
+
+    dest = extract_dump(_zip_of({"ccarcsdb\\CARSCURR.TXT": b"c", "ccarcsdb\\carsownr.txt": b"o"}),
+                        tmp_path / "out")
+    assert sorted(p.name for p in dest.iterdir()) == ["carscurr.txt", "carsownr.txt"]
+
+
+def test_download_rejects_html_response(tmp_path, monkeypatch):
+    import requests
+
+    from pipelines import ccarcs
+
+    class FakeResponse:
+        def __init__(self, text="", content=b"", ctype="text/html"):
+            self.text, self.content, self.headers = text, content, {"content-type": ctype}
+
+        def raise_for_status(self):
+            pass
+
+    class FakeSession:
+        headers = {}
+
+        def get(self, url, timeout):
+            return FakeResponse(text=DOWNLOAD_PAGE)
+
+        def post(self, url, data, timeout):
+            return FakeResponse(text="<html>Session expired</html>")
+
+    monkeypatch.setattr(requests, "Session", FakeSession)
+    with pytest.raises(ValueError, match="web page instead of the zip"):
+        ccarcs.download_ccarcs(tmp_path, quiet=True)
