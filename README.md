@@ -65,7 +65,7 @@ print(f"Data is {info['age_days']} days old")
 pip install hangarbay
 
 # Build the core database from the FAA registry (< 1 minute, depending on your connection)
-hangar update     # Download, normalize and publish (in one step)
+hangar update     # Download, normalize and publish (in one step); also refreshes imported sources
 
 # Or run steps individually
 hangar fetch      # Download FAA data
@@ -100,6 +100,15 @@ Hangarbay downloads registry and reference data, normalizes it into typed tables
 - **Parquet** files for efficient columnar storage
 - **Data lineage tracking** with SHA256 checksums and version metadata
 - **Shared data directory** at `~/.hangarbay/data/` - works from any project or notebook
+
+### Keeping data current
+
+`hangar update` (and `hb.load_data()`) always refreshes the FAA registry, and also refreshes any optional source you've imported before, so a FAA-only install stays FAA-only:
+
+- **Canadian register**: re-downloaded and re-imported with your saved owner setting; an identical download is reported as unchanged
+- **FAA Aircraft Characteristics Database**: kept as it is (its download link changes with each release); `hangar status` shows when you imported it and how to update it by hand
+
+If an optional source fails to download, `update` warns and keeps the previous copy; the FAA update still completes. `hangar update --only faa` skips the optional sources, and `--only ca` refreshes just Canada (then republishes). `hangar status` lists every imported source and its age.
 
 ## Features
 

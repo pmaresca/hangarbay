@@ -64,6 +64,8 @@ def _check_data_exists() -> bool:
 
 def _get_data_age_days() -> Optional[int]:
     """Get the age of the current data in days."""
+    from pipelines.sources import sources_status
+
     data_dir = config.get_data_dir()
     normalize_meta = data_dir / "publish" / "_meta" / "normalize.json"
     
@@ -102,9 +104,11 @@ def _ensure_data():
 
 
 def load_data(force: bool = False, skip_age_check: bool = False, quiet: bool = False) -> None:
-    """Download and process FAA aircraft registry data.
+    """Download and process aircraft registry data.
     
-    This function runs the complete pipeline: fetch -> normalize -> publish.
+    This function runs the complete pipeline: fetch -> normalize -> publish for the
+    FAA registry, and also refreshes optional sources you've imported before (such
+    as the Canadian register, via import_ccarcs).
     Data is stored in ~/.hangarbay/data/ by default.
     
     Args:
@@ -140,6 +144,14 @@ def load_data(force: bool = False, skip_age_check: bool = False, quiet: bool = F
         console.print("\n[bold]Step 2/3:[/bold] Normalizing and cleaning...")
     
     normalize.normalize(data_dir, quiet=quiet)
+
+    # Refresh optional sources you've imported (e.g. the Canadian register)
+    from pipelines.sources import refresh_optional_sources, set_up_sources
+
+    if set_up_sources(data_dir):
+        if not quiet:
+            console.print("\n[bold]Refreshing imported sources...[/bold]")
+        refresh_optional_sources(data_dir, quiet=quiet)
     
     if not quiet:
         console.print("\n[bold]Step 3/3:[/bold] Building databases...")
@@ -407,6 +419,8 @@ def status() -> dict:
             "message": "No data found. Run hb.load_data() to download."
         }
     
+    from pipelines.sources import sources_status
+
     data_dir = config.get_data_dir()
     normalize_meta = data_dir / "publish" / "_meta" / "normalize.json"
     
@@ -427,6 +441,11 @@ def status() -> dict:
         "is_stale": age_days > 30,
         "aircraft_count": row_counts.get("aircraft", "Unknown"),
         "owners_count": row_counts.get("owners", "Unknown"),
+        "sources": [
+            {"source": src.source, "label": src.label, "as_of": src.as_of,
+             "age_days": src.age_days, "note": src.note}
+            for src in sources_status(data_dir)
+        ],
     }
 
 

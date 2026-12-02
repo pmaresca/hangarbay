@@ -112,28 +112,55 @@ def publish(
 @app.command()
 def update(
     data_root: Path = typer.Option(Path("data"), help="Root data directory"),
+    only: Optional[str] = typer.Option(
+        None, "--only",
+        help="Comma-separated sources to update: faa, ca, acd (default: FAA plus every "
+             "source you've imported)"),
 ):
-    """Update all data: fetch → normalize → publish (full pipeline)."""
+    """Update all data: FAA fetch → normalize, refresh imported sources, publish.
+
+    Optional sources (e.g. the Canadian register) are only refreshed once you've
+    imported them; a source that fails to download keeps its previous copy.
+    """
     from pipelines.fetch import fetch as fetch_pipeline
     from pipelines.normalize import normalize as normalize_pipeline
     from pipelines.publish import publish as publish_pipeline
-    
+    from pipelines.sources import FAA, parse_only, refresh_optional_sources, set_up_sources
+
+    try:
+        selected = parse_only(only)
+    except ValueError as e:
+        console.print(f"[red]{e}[/red]")
+        raise typer.Exit(code=1)
+    do_faa = selected is None or FAA in selected
+    optional = [s for s in set_up_sources(data_root) if selected is None or s.name in selected]
+    steps = (2 if do_faa else 0) + (1 if optional else 0) + 1
+    step = 0
+
+    def header(text):
+        nonlocal step
+        step += 1
+        console.print(f"[cyan]Step {step}/{steps}: {text}...[/cyan]")
+
     console.print("[bold cyan]Running full update pipeline...[/bold cyan]\n")
     
     try:
-        # Step 1: Fetch
-        console.print("[cyan]Step 1/3: Fetching FAA data...[/cyan]")
-        raw_dir = fetch_pipeline(data_root=data_root)
-        console.print(f"[green]✓ Fetch complete[/green]\n")
-        
-        # Step 2: Normalize
-        console.print("[cyan]Step 2/3: Normalizing data...[/cyan]")
-        publish_dir = normalize_pipeline(data_root=data_root)
-        console.print(f"[green]✓ Normalize complete[/green]\n")
-        
-        # Step 3: Publish
-        console.print("[cyan]Step 3/3: Publishing to databases...[/cyan]")
-        publish_dir = publish_pipeline(data_root=data_root)
+        if do_faa:
+            header("Fetching FAA data")
+            fetch_pipeline(data_root=data_root)
+            console.print(f"[green]✓ Fetch complete[/green]\n")
+
+            header("Normalizing data")
+            normalize_pipeline(data_root=data_root)
+            console.print(f"[green]✓ Normalize complete[/green]\n")
+
+        if optional:
+            header("Refreshing imported sources (" + ", ".join(s.label for s in optional) + ")")
+            refresh_optional_sources(data_root, only=selected)
+            console.print()
+
+        header("Publishing to databases")
+        publish_pipeline(data_root=data_root)
         console.print(f"[green]✓ Publish complete[/green]\n")
         
         console.print("[bold green]✓ Update complete! Data is now current.[/bold green]")
@@ -263,6 +290,21 @@ def status(
     
     if age_info["age_warning"]:
         console.print(f"\n[yellow]Run 'hangar update' to fetch the latest FAA data[/yellow]")
+
+    from pipelines.sources import sources_status
+
+    optional = sources_status(data_root)
+    if optional:
+        sources = Table(show_header=True, header_style="bold", box=None, padding=(0, 2))
+        sources.add_column("Source")
+        sources.add_column("As of")
+        sources.add_column("Days old")
+        sources.add_column("Notes", style="dim")
+        for src in optional:
+            sources.add_row(src.label, src.as_of or "?",
+                            str(src.age_days) if src.age_days is not None else "?", src.note)
+        console.print("\n[bold]Imported sources[/bold]\n")
+        console.print(sources)
     
     console.print()
 

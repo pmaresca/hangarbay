@@ -51,12 +51,23 @@ SCHEMA_MARKER_COLUMN = "owner_type"
 SETTINGS_FILE = "settings.json"
 
 
-def _load_include_private(data_root: Path) -> bool:
+def load_settings(data_root: Path) -> dict:
+    """sources/ccarcs/settings.json: the owner choice and hashes of the last imported dump."""
     path = data_root / SOURCE_RELDIR / SETTINGS_FILE
     try:
-        return bool(json.loads(path.read_text()).get("include_private_owners", False))
+        return json.loads(path.read_text())
     except (OSError, ValueError):
-        return False
+        return {}
+
+
+def _load_include_private(data_root: Path) -> bool:
+    return bool(load_settings(data_root).get("include_private_owners", False))
+
+
+def dump_hashes(source_dir: Path) -> dict[str, str]:
+    """SHA256 of the register files in a dump folder, as published (before any redaction)."""
+    return {name: _sha256(source_dir / name) for name in (CURR_FILE, OWNR_FILE)
+            if (source_dir / name).exists()}
 
 
 def _sha256(path: Path) -> str:
@@ -191,6 +202,10 @@ def import_ccarcs(
     say = (lambda msg: None) if quiet else console.print
 
     say(f"[cyan]Parsing {source_dir}...[/cyan]")
+    source_hashes = dump_hashes(source_dir)
+    # A rebuild from the saved (possibly redacted) copy keeps the original hashes
+    if source_dir.resolve() == (data_root / SOURCE_RELDIR).resolve():
+        source_hashes = load_settings(data_root).get("source_sha256", source_hashes)
     curr, owners = read_raw(source_dir)
     df = parse_ccarcs(curr, owners, include_private_owners=include_private_owners)
     say("[dim]Keeping private owners' names and addresses[/dim]" if include_private_owners
@@ -217,8 +232,11 @@ def import_ccarcs(
             shutil.copy2(source_dir / OWNR_FILE, saved_owners)
     else:
         write_owners(redact_owners(owners), saved_owners)
-    (saved_dir / SETTINGS_FILE).write_text(
-        json.dumps({"include_private_owners": include_private_owners}, indent=2) + "\n")
+    (saved_dir / SETTINGS_FILE).write_text(json.dumps({
+        "include_private_owners": include_private_owners,
+        # Hashes of the files as published, so `hangar update` can tell an unchanged download
+        "source_sha256": source_hashes,
+    }, indent=2) + "\n")
     for name in (CURR_FILE, OWNR_FILE, LAYOUT_FILE):
         if (saved_dir / name).exists():
             files[name] = {"sha256": _sha256(saved_dir / name),
