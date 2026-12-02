@@ -172,6 +172,10 @@ def import_ccarcs(
     source_dir: Optional[Path] = typer.Argument(
         None, help="Folder with carscurr.txt and carsownr.txt (omit to download the latest)"),
     data_root: Path = typer.Option(Path("data"), help="Root data directory"),
+    include_private_owners: Optional[bool] = typer.Option(
+        None, "--include-private-owners/--omit-private-owners",
+        help="Keep private owners' names and addresses (default: omit; "
+             "if neither is given, the previous import's choice is kept)"),
 ):
     """Import Transport Canada's Canadian Civil Aircraft Register as ca_aircraft.
 
@@ -182,7 +186,8 @@ def import_ccarcs(
     from pipelines.ccarcs import import_ccarcs as import_ccarcs_pipeline
 
     try:
-        parquet_path = import_ccarcs_pipeline(source_dir, data_root=data_root)
+        parquet_path = import_ccarcs_pipeline(
+            source_dir, data_root=data_root, include_private_owners=include_private_owners)
         console.print(f"[green]Import complete: {parquet_path}[/green]")
         console.print(
             "[cyan]Try:[/cyan] hangar sql \"SELECT registration, model, icao_code, icao_code_letter "
@@ -404,13 +409,76 @@ def _type_detail_rows(row, type_info) -> list[tuple[str, str]]:
     return rows
 
 
+def _search_canada(database: Path, mark: str) -> None:
+    """`hangar search` for a Canadian registration (Transport Canada register)."""
+    import duckdb
+    from rich.table import Table
+
+    from hangarbay.type_info import ca_search_sql, has_table
+
+    conn = duckdb.connect(str(database), read_only=True)
+    try:
+        if not has_table(conn, "ca_aircraft"):
+            console.print(f"[yellow]C-{mark} is a Canadian registration. Import the Canadian "
+                          f"register with 'hangar import-ccarcs' to look it up.[/yellow]")
+            raise typer.Exit(code=1)
+        sql, type_info = ca_search_sql(conn)
+        result = conn.execute(sql, [mark]).fetchdf()
+    finally:
+        conn.close()
+
+    if len(result) == 0:
+        console.print(f"[yellow]No aircraft found with Canadian registration C-{mark}[/yellow]")
+        return
+    row = result.iloc[0]
+
+    def val(col):
+        v = row.get(col)
+        return None if v is None or pd.isna(v) or v == "" else v
+
+    console.print(f"\n[bold cyan]Aircraft Registration: C-{mark}[/bold cyan] "
+                  f"[dim](Transport Canada)[/dim]\n")
+    if val("owner_name"):
+        console.print(f"[bold]Owner:[/bold] {row['owner_name']}")
+        if val("owner_trade_name"):
+            console.print(f"[bold]Trade name:[/bold] {row['owner_trade_name']}")
+    elif val("owner_type") == "Individual":
+        console.print("[bold]Owner:[/bold] [dim]private individual (name omitted at import)[/dim]")
+    location = ", ".join(str(v) for v in (val("owner_city"), val("owner_province"), val("owner_country")) if v)
+    if location:
+        console.print(f"[bold]Location:[/bold] {location}")
+    console.print()
+
+    details = Table(show_header=False, box=None, padding=(0, 2))
+    details.add_column("Field", style="cyan", no_wrap=True)
+    details.add_column("Value", style="white")
+    make_model = " ".join(str(v) for v in (val("make"), val("model")) if v)
+    if make_model:
+        details.add_row("Make & Model:", make_model)
+    for label, value in _type_detail_rows(row, type_info):
+        details.add_row(label, value)
+    for label, col in (("Year Manufactured:", "year_mfr"), ("Serial Number:", "serial_no"),
+                       ("Registration Status:", "status"), ("Category:", "category"),
+                       ("Purpose:", "purpose"), ("Flight Authority:", "flight_authority"),
+                       ("Base:", "base_location"), ("Mode S Code:", "mode_s_code_hex")):
+        if val(col) is not None:
+            value = row[col]
+            details.add_row(label, str(int(value)) if col == "year_mfr" else str(value))
+    if val("weight_kg") is not None:
+        details.add_row("Takeoff Weight:", f"{row['weight_kg']:,.0f} kg")
+    console.print(details)
+    console.print()
+
+
 @app.command()
 def search(
     n_number: str,
     skip_age_check: bool = typer.Option(False, "--skip-age-check", help="Skip data age warning"),
 ):
-    """Search for a specific N-number registration."""
+    """Look up an N-number, or a Canadian registration (C-GTAT) once imported."""
     import duckdb
+
+    from hangarbay.type_info import canadian_mark
     
     # Show age warning if data is stale
     show_age_warning(skip_age_check)
@@ -419,6 +487,11 @@ def search(
     if not database.exists():
         console.print(f"[red]Database not found. Run 'hangar publish' first.[/red]")
         raise typer.Exit(code=1)
+
+    mark = canadian_mark(n_number)
+    if mark:
+        _search_canada(database, mark)
+        return
     
     try:
         # Strip leading "N" if present - FAA stores without it
@@ -678,6 +751,10 @@ def fleet(
     iata: Optional[str] = typer.Option(
         None, "--iata", help="IATA aircraft type code(s), e.g. 32B or 32S,7M8",
     ),
+    registry: str = typer.Option(
+        "all", "--registry",
+        help="us (FAA), ca (Transport Canada) or all (Canada once imported)",
+    ),
     skip_age_check: bool = typer.Option(False, "--skip-age-check", help="Skip data age warning"),
 ):
     """Find all aircraft owned by a person or company.
@@ -692,6 +769,8 @@ def fleet(
       hangar fleet "Boeing" --export boeing_fleet.csv
       hangar fleet "Delta" --size E-F             # ICAO code letter E or F
       hangar fleet "Delta" --iata 32B,7M8         # A321 or 737 MAX 8
+      hangar fleet "Air Canada" --registry ca     # Canadian register only
+      hangar fleet "Westjet" --state AB           # provinces by code or name
 
     --size and --iata only match aircraft whose make/model maps to an ICAO type.
     """
@@ -712,7 +791,7 @@ def fleet(
 
         try:
             sql_query, params = build_fleet_query(
-                conn, owner, state=state, size=size, iata=iata, limit=limit
+                conn, owner, state=state, size=size, iata=iata, limit=limit, registry=registry
             )
         except ValueError as e:
             conn.close()
@@ -739,7 +818,7 @@ def fleet(
         # Show aircraft list
         from rich.table import Table
         table = Table(show_header=True, header_style="bold cyan")
-        table.add_column("N-Number")
+        table.add_column("Registration")
         table.add_column("Owner")
         table.add_column("Make & Model")
         has_type = "icao_code" in result.columns
@@ -754,7 +833,7 @@ def fleet(
         
         display_limit = 50
         for idx, row in result.head(display_limit).iterrows():
-            n_num = f"N{row['n_number']}" if pd.notna(row['n_number']) else ""
+            n_num = str(row['registration']) if pd.notna(row['registration']) else ""
             
             owner_name = str(row['owner_name']) if pd.notna(row['owner_name']) else ""
             
@@ -795,9 +874,13 @@ def fleet(
         if unique_owners > 1:
             console.print(f"[cyan]Unique owners:[/cyan] {unique_owners}")
         
-        status_counts = result['reg_status'].value_counts()
-        if 'Valid' in status_counts:
-            console.print(f"[cyan]Valid registrations:[/cyan] {status_counts['Valid']}")
+        valid = int(result['reg_status'].isin(['Valid', 'Registered']).sum())
+        if valid:
+            console.print(f"[cyan]Valid registrations:[/cyan] {valid}")
+        registries = result['registry'].value_counts()
+        if len(registries) > 1:
+            console.print(f"[cyan]By registry:[/cyan] "
+                          + ", ".join(f"{k} {v}" for k, v in registries.items()))
         
         unique_makers = result[result['maker'].notna()]['maker'].nunique()
         if unique_makers > 0:
@@ -809,8 +892,9 @@ def fleet(
         # Export if requested
         if export:
             result_export = result.copy()
-            # Add N prefix for export
-            result_export['n_number'] = 'N' + result_export['n_number'].astype(str)
+            # Add N prefix for export (Canadian rows have no N-number)
+            has_n = result_export['n_number'].notna()
+            result_export.loc[has_n, 'n_number'] = 'N' + result_export.loc[has_n, 'n_number'].astype(str)
             result_export.to_csv(export, index=False)
             console.print(f"\n[green]✓ Exported to {export}[/green]")
         

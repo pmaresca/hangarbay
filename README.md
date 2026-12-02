@@ -156,6 +156,9 @@ hangar fleet "Delta" --iata 32S,7M8    # A318/A319/A320/A321 or 737 MAX 8
 
 # Combine them
 hangar fleet "Delta|United" --iata 32S --size C --state GA
+
+# Canadian register too, once imported (see below)
+hangar fleet "Air Canada|Westjet" --size D-E
 ```
 
 ```python
@@ -319,13 +322,23 @@ hb.import_ccarcs("~/Downloads/ccarcsdb")
 
 The register is published under the Government of Canada's open data licence, shown on the [download page](https://wwwapps.tc.gc.ca/Saf-Sec-Sur/2/CCARCS-RIACC/DDZip.aspx). Downloading it means accepting that licence. In short: commercial use is allowed; reproductions must carry "Reproduced and distributed with the permission of the Government of Canada"; and the data may not be linked with other databases to identify individuals.
 
-This writes the `ca_aircraft` table: one row per mark (`registration` is `C-FXCA`, `mark` is `FXCA`), with make, model, status, Mode S address (hex) and the primary owner. Owner names and cities are kept only for organizations, enough to link an aircraft to a fleet like Air Canada; for private individuals only `owner_type`, province and country are kept. Cancelled registrations are kept, with `is_registered = false`. The same make/model rules map each aircraft to an ICAO type (`ca_make_model_icao`), and the `ca_aircraft_sized` view adds its size once `aircraft_types` is imported:
+This writes the `ca_aircraft` table: one row per mark (`registration` is `C-FXCA`, `mark` is `FXCA`), with make, model, status, Mode S address (hex) and the primary owner. By default, owner names and cities are kept only for organizations, enough to link an aircraft to a fleet like Air Canada; for private individuals only `owner_type`, province and country are kept. To keep the owner data as published, import with `--include-private-owners` (`include_private_owners=True` in Python). The choice is remembered for later imports and rebuilds; `--omit-private-owners` switches back. Cancelled registrations are kept, with `is_registered = false`. The same make/model rules map each aircraft to an ICAO type (`ca_make_model_icao`), and the `ca_aircraft_sized` view adds its size once `aircraft_types` is imported:
 
 ```bash
 hangar sql "SELECT registration, model, icao_code, icao_code_letter FROM ca_aircraft_sized WHERE owner_name = 'Air Canada' LIMIT 10"
 ```
 
-Like the ACD, the dump is saved to `data/sources/ccarcs/` (with private owners' names and addresses blanked in the saved `carsownr.txt`), kept on every `hangar publish` and rebuilt after `make clean`. A `ca_aircraft` table imported by an older hangarbay, which kept private owners' names, is rebuilt and redacted on the next `hangar publish` or `hangar map-types`. With the December 2026 dump, about 87% of currently registered aeroplanes over 5,700 kg get a size; ultralights and homebuilts, a large share of the Canadian register, mostly don't.
+`hangar search` and `hangar fleet` cover Canada too once it's imported:
+
+```bash
+hangar search C-FXCA                          # also CFXCA; shows type, IATA codes and size
+hangar fleet "Air Canada" --size E            # fleet searches both registries by default
+hangar fleet "Westjet" --registry ca --state AB   # --registry us|ca|all; provinces by code or name
+```
+
+Fleet results have `registry` (`FAA` or `TC`) and `registration` columns. Canadian rows are currently registered aircraft. Private owners only match if the register was imported with `--include-private-owners`.
+
+Like the ACD, the dump is saved to `data/sources/ccarcs/` (with private owners' names and addresses blanked in the saved `carsownr.txt`, unless you chose to include them), kept on every `hangar publish` and rebuilt after `make clean`. A `ca_aircraft` table imported by an older hangarbay, which kept private owners' names, is rebuilt and redacted on the next `hangar publish` or `hangar map-types`. With the December 2026 dump, about 87% of currently registered aeroplanes over 5,700 kg get a size; ultralights and homebuilts, a large share of the Canadian register, mostly don't.
 
 ## Data quality
 

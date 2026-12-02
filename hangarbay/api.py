@@ -151,10 +151,14 @@ def load_data(force: bool = False, skip_age_check: bool = False, quiet: bool = F
 
 
 def search(n_number: str, skip_age_check: bool = False) -> pd.DataFrame:
-    """Look up an aircraft by N-number.
+    """Look up an aircraft by N-number, or by Canadian registration (C-GTAT).
     
+    Canadian registrations are looked up in the Transport Canada register
+    (`hb.import_ccarcs()`), and return the ca_aircraft columns plus type info.
+
     Args:
-        n_number: Aircraft registration number (with or without "N" prefix)
+        n_number: Aircraft registration number (with or without "N" prefix), or a
+            Canadian registration such as "C-GTAT" or "CGTAT"
         skip_age_check: Skip data age warning
     
     Returns:
@@ -168,10 +172,25 @@ def search(n_number: str, skip_age_check: bool = False) -> pd.DataFrame:
         >>> import hangarbay as hb
         >>> df = hb.search("N221LA")
         >>> df = hb.search("221LA")  # Works without "N" too
+        >>> df = hb.search("C-FXCA")  # Canadian register
     """
     _ensure_data()
     _warn_if_stale(skip_age_check)
-    
+
+    from hangarbay.type_info import ca_search_sql, canadian_mark, has_table
+
+    mark = canadian_mark(n_number)
+    if mark:
+        conn = duckdb.connect(str(config.get_data_dir() / "publish" / "registry.duckdb"), read_only=True)
+        try:
+            if not has_table(conn, "ca_aircraft"):
+                raise ValueError(f"{n_number} is a Canadian registration; import the register "
+                                 "with hb.import_ccarcs() to look it up")
+            sql, _ = ca_search_sql(conn)
+            return conn.execute(sql, [mark]).fetchdf()
+        finally:
+            conn.close()
+
     # Normalize N-number
     n_number = n_number.upper().strip()
     if n_number.startswith("N"):
@@ -207,6 +226,7 @@ def fleet(
     skip_age_check: bool = False,
     size: Optional[str | list[str]] = None,
     iata: Optional[str | list[str]] = None,
+    registry: str = "all",
 ) -> pd.DataFrame:
     """Find all aircraft owned by a person or company.
     
@@ -218,6 +238,9 @@ def fleet(
         size: ICAO code letter(s) to keep: "C", "C,D", "C-E" or a list.
             Needs the aircraft_types table (see import_acd).
         iata: IATA aircraft type code(s) to keep, e.g. "32B" or ["32S", "7M8"].
+        registry: "us" (FAA), "ca" (Transport Canada) or "all" (both; Canada is
+            included once imported with import_ccarcs). Results have registry and
+            registration columns.
     
     Returns:
         DataFrame with aircraft fleet information. Includes icao_code, and
@@ -230,6 +253,7 @@ def fleet(
         >>> df = hb.fleet("Delta", limit=10)
         >>> df = hb.fleet("Delta", size="E-F")
         >>> df = hb.fleet("Delta", iata="32B,7M8")
+        >>> df = hb.fleet("Air Canada", registry="ca")
     """
     from hangarbay.fleet_query import build_fleet_query
 
@@ -242,7 +266,7 @@ def fleet(
     conn = duckdb.connect(str(db_path), read_only=True)
     try:
         sql, params = build_fleet_query(
-            conn, owner, state=state, size=size, iata=iata, limit=limit
+            conn, owner, state=state, size=size, iata=iata, limit=limit, registry=registry
         )
         return conn.execute(sql, params).fetchdf()
     finally:
@@ -309,13 +333,17 @@ def import_acd(xlsx_path: str | Path, quiet: bool = False) -> Path:
     return import_acd_pipeline(Path(xlsx_path), data_root=data_dir, quiet=quiet)
 
 
-def import_ccarcs(source_dir: str | Path | None = None, quiet: bool = False) -> Path:
+def import_ccarcs(source_dir: str | Path | None = None, quiet: bool = False,
+                  include_private_owners: bool | None = None) -> Path:
     """Import Transport Canada's Canadian Civil Aircraft Register as `ca_aircraft`.
 
     With no argument, downloads the latest register dump from Transport Canada;
     or point it at an unzipped dump (the folder with carscurr.txt and
     carsownr.txt). Once `aircraft_types` is imported too, `ca_aircraft_sized`
     gives each Canadian aircraft's ICAO type and size.
+
+    Private owners' names and addresses are omitted unless
+    include_private_owners=True; None keeps the previous import's choice.
 
     Example:
         >>> import hangarbay as hb
@@ -327,7 +355,8 @@ def import_ccarcs(source_dir: str | Path | None = None, quiet: bool = False) -> 
 
     data_dir = config.ensure_data_dir()
     return import_ccarcs_pipeline(
-        Path(source_dir) if source_dir is not None else None, data_root=data_dir, quiet=quiet)
+        Path(source_dir) if source_dir is not None else None, data_root=data_dir, quiet=quiet,
+        include_private_owners=include_private_owners)
 
 
 def get_connection(read_only: bool = True) -> duckdb.DuckDBPyConnection:

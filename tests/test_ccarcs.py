@@ -321,3 +321,34 @@ def test_download_rejects_html_response(tmp_path, monkeypatch):
     monkeypatch.setattr(requests, "Session", FakeSession)
     with pytest.raises(ValueError, match="web page instead of the zip"):
         ccarcs.download_ccarcs(tmp_path, quiet=True)
+
+
+def test_include_private_owners_is_opt_in_and_remembered(dump, tmp_path):
+    import filecmp
+
+    from pipelines.ccarcs import import_ccarcs, restore_ca_aircraft
+
+    data_root = tmp_path / "data"
+    saved_owners = data_root / "sources" / "ccarcs" / "carsownr.txt"
+
+    def owner_of(mark):
+        df = pd.read_parquet(data_root / "publish" / "ca_aircraft.parquet").set_index("mark")
+        return df.at[mark, "owner_name"]
+
+    # Opt in: names kept, owner file saved exactly as published
+    import_ccarcs(dump, data_root=data_root, quiet=True, refresh_db=False, include_private_owners=True)
+    assert owner_of("GHBZ") == "Jane Q Private"
+    assert filecmp.cmp(dump / "carsownr.txt", saved_owners, shallow=False)
+
+    # Not specified: the previous choice is kept, including for rebuilds after `make clean`
+    import_ccarcs(dump, data_root=data_root, quiet=True, refresh_db=False)
+    assert owner_of("GHBZ") == "Jane Q Private"
+    (data_root / "publish" / "ca_aircraft.parquet").unlink()
+    restore_ca_aircraft(data_root, quiet=True)
+    assert owner_of("GHBZ") == "Jane Q Private"
+
+    # Opt back out: names dropped and the saved file redacted again
+    import_ccarcs(dump, data_root=data_root, quiet=True, refresh_db=False, include_private_owners=False)
+    assert pd.isna(owner_of("GHBZ"))
+    assert owner_of("FXCA") == "Air Canada"
+    assert "Jane Q Private" not in saved_owners.read_text(encoding="cp1252")

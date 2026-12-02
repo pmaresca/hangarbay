@@ -3,6 +3,11 @@
     hangar import-ccarcs                      # download the latest dump and import it
     hangar import-ccarcs ~/Downloads/ccarcsdb # or import a folder you downloaded
 
+Private owners' names and addresses are omitted by default (organizations
+are kept, enough to link an aircraft to a fleet); --include-private-owners
+keeps the owner data as published. The choice is remembered in
+sources/ccarcs/settings.json for later imports and rebuilds.
+
 The data is published under the Government of Canada's open data licence
 (shown on the download page): reproductions must carry "Reproduced and
 distributed with the permission of the Government of Canada", and the data
@@ -43,6 +48,15 @@ SOURCE_RELDIR = Path("sources") / "ccarcs"
 LAYOUT_FILE = "carslayout.txt"
 # Bump when ca_aircraft's columns or redaction change; older Parquet files are rebuilt
 SCHEMA_MARKER_COLUMN = "owner_type"
+SETTINGS_FILE = "settings.json"
+
+
+def _load_include_private(data_root: Path) -> bool:
+    path = data_root / SOURCE_RELDIR / SETTINGS_FILE
+    try:
+        return bool(json.loads(path.read_text()).get("include_private_owners", False))
+    except (OSError, ValueError):
+        return False
 
 
 def _sha256(path: Path) -> str:
@@ -157,27 +171,36 @@ def import_ccarcs(
     data_root: Path = Path("data"),
     quiet: bool = False,
     refresh_db: bool = True,
+    include_private_owners: Optional[bool] = None,
 ) -> Path:
     """Import a CCARCS dump folder (carscurr.txt, carsownr.txt). Returns the Parquet path.
 
     With no source_dir, downloads the latest dump from Transport Canada first.
+    include_private_owners: keep private owners' names and addresses (default
+    False); None reuses the choice from the previous import.
     """
+    if include_private_owners is None:
+        include_private_owners = _load_include_private(data_root)
     if source_dir is None:
         with tempfile.TemporaryDirectory(prefix="ccarcs-") as tmp:
             download_ccarcs(Path(tmp), quiet=quiet)
-            return import_ccarcs(Path(tmp), data_root=data_root, quiet=quiet, refresh_db=refresh_db)
+            return import_ccarcs(Path(tmp), data_root=data_root, quiet=quiet, refresh_db=refresh_db,
+                                 include_private_owners=include_private_owners)
 
     source_dir = Path(source_dir).expanduser()
     say = (lambda msg: None) if quiet else console.print
 
     say(f"[cyan]Parsing {source_dir}...[/cyan]")
     curr, owners = read_raw(source_dir)
-    df = parse_ccarcs(curr, owners)
+    df = parse_ccarcs(curr, owners, include_private_owners=include_private_owners)
+    say("[dim]Keeping private owners' names and addresses[/dim]" if include_private_owners
+        else "[dim]Omitting private owners' names and addresses "
+             "(use --include-private-owners to keep them)[/dim]")
     say(f"[green]✓ Parsed {len(df):,} Canadian aircraft "
         f"({int(df['is_registered'].sum()):,} currently registered)[/green]")
 
     # Keep a copy for provenance and for rebuilding after `make clean`. The owner
-    # file is saved with private owners' names and addresses blanked.
+    # file is saved as published, or with private owners blanked (the default).
     saved_dir = data_root / SOURCE_RELDIR
     saved_dir.mkdir(parents=True, exist_ok=True)
     files = {}
@@ -188,12 +211,20 @@ def import_ccarcs(
             continue
         if src.resolve() != dest.resolve():
             shutil.copy2(src, dest)
-    write_owners(redact_owners(owners), saved_dir / OWNR_FILE)
+    saved_owners = saved_dir / OWNR_FILE
+    if include_private_owners:
+        if (source_dir / OWNR_FILE).resolve() != saved_owners.resolve():
+            shutil.copy2(source_dir / OWNR_FILE, saved_owners)
+    else:
+        write_owners(redact_owners(owners), saved_owners)
+    (saved_dir / SETTINGS_FILE).write_text(
+        json.dumps({"include_private_owners": include_private_owners}, indent=2) + "\n")
     for name in (CURR_FILE, OWNR_FILE, LAYOUT_FILE):
         if (saved_dir / name).exists():
             files[name] = {"sha256": _sha256(saved_dir / name),
                            "size_bytes": (saved_dir / name).stat().st_size}
-    files[OWNR_FILE]["note"] = "private owners' names and addresses blanked"
+    if not include_private_owners:
+        files[OWNR_FILE]["note"] = "private owners' names and addresses blanked"
 
     publish_dir = data_root / "publish"
     publish_dir.mkdir(parents=True, exist_ok=True)
@@ -212,6 +243,7 @@ def import_ccarcs(
             "imported_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
             "row_count": len(df),
             "registered_count": int(df["is_registered"].sum()),
+            "include_private_owners": include_private_owners,
             "latest_record_modified": modified.max().date().isoformat() if len(modified) else None,
         }, f, indent=2)
 
@@ -238,9 +270,9 @@ def restore_ca_aircraft(data_root: Path = Path("data"), quiet: bool = False,
                         refresh_db: bool = False) -> Optional[Path]:
     """Rebuild publish/ca_aircraft.parquet from sources/ccarcs/ if it's missing or outdated.
 
-    Outdated means written by an older hangarbay (before private owners' names
-    were dropped); rebuilding also redacts the saved owner file. Returns the
-    rebuilt path, or None if nothing was done.
+    Outdated means written by an older hangarbay (before owner_type existed).
+    The rebuild follows the saved include-private-owners choice (default: omit).
+    Returns the rebuilt path, or None if nothing was done.
     """
     parquet = data_root / "publish" / f"{TABLE_NAME}.parquet"
     if parquet.exists() and _parquet_is_current(parquet):

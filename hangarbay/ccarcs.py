@@ -7,10 +7,12 @@ The dump (``ccarcsdb``) has two headerless CSV files in Windows-1252:
 
 Column order follows ``carslayout.txt`` in the same dump.
 
-Owner names and cities are kept only for organizations (Air Canada, flying
-clubs, ...), which is enough to link an aircraft to a fleet. Private
-individuals' details are dropped: the Government of Canada open data licence
-forbids linking the data with other databases to identify individuals.
+By default, owner names and cities are kept only for organizations (Air
+Canada, flying clubs, ...), which is enough to link an aircraft to a fleet,
+and private individuals' details are dropped. Pass include_private_owners=True
+to keep the owner data as published. How you use it is up to you; note that the
+Government of Canada open data licence forbids linking the data with other
+databases to identify individuals.
 """
 
 from __future__ import annotations
@@ -131,10 +133,14 @@ def primary_owners(owners: pd.DataFrame) -> pd.DataFrame:
     return o.drop_duplicates("TRIMMED_MARK").set_index("TRIMMED_MARK")
 
 
-def parse_ccarcs(curr: pd.DataFrame, owners: pd.DataFrame) -> pd.DataFrame:
-    """Turn raw carscurr/carsownr frames into the ca_aircraft table."""
+def parse_ccarcs(curr: pd.DataFrame, owners: pd.DataFrame,
+                 include_private_owners: bool = False) -> pd.DataFrame:
+    """Turn raw carscurr/carsownr frames into the ca_aircraft table.
+
+    Private owners' names and cities are dropped unless include_private_owners.
+    """
     curr = curr[curr["TRIMMED_MARK"] != ""]
-    own = primary_owners(redact_owners(owners))
+    own = primary_owners(owners if include_private_owners else redact_owners(owners))
     marks = curr["TRIMMED_MARK"].str.upper()
 
     def owner(col):
@@ -143,7 +149,9 @@ def parse_ccarcs(curr: pd.DataFrame, owners: pd.DataFrame) -> pd.DataFrame:
     owner_type = owner("TYPE_OF_OWNER_E")
 
     def org_only(col):
-        # Names and cities only for organizations; see the module docstring
+        # Names and cities only for organizations unless asked; see the module docstring
+        if include_private_owners:
+            return owner(col)
         return owner(col).where(is_organization(owner_type), None)
 
     out = pd.DataFrame({
@@ -193,6 +201,6 @@ def read_raw(directory: str | Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     return _read(directory / CURR_FILE, CURR_COLUMNS), _read(directory / OWNR_FILE, OWNR_COLUMNS)
 
 
-def read_ccarcs(directory: str | Path) -> pd.DataFrame:
+def read_ccarcs(directory: str | Path, include_private_owners: bool = False) -> pd.DataFrame:
     """Read a CCARCS dump directory into the ca_aircraft table."""
-    return parse_ccarcs(*read_raw(directory))
+    return parse_ccarcs(*read_raw(directory), include_private_owners=include_private_owners)

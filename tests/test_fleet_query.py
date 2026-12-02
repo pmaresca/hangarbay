@@ -1,6 +1,7 @@
 """Tests for the shared fleet query (size / IATA filters)."""
 
 import duckdb
+import pandas as pd
 import pytest
 
 from hangarbay.fleet_query import build_fleet_query, parse_sizes
@@ -126,3 +127,72 @@ def test_state_and_limit_still_apply():
     conn = make_db()
     assert run(conn, "Delta", state="co")["n_number"].tolist() == ["900PG"]
     assert len(run(conn, "Delta", limit=1)) == 1
+
+
+def add_canada(conn):
+    conn.execute("""
+        CREATE TABLE ca_aircraft AS SELECT * FROM (VALUES
+            ('FXCA', 'C-FXCA', 'Boeing', 'The Boeing Company', '767-375', 1990, 'Registered', true,
+             'Entity', 'Air Canada', NULL, 'Saint-Laurent', 'Quebec'),
+            ('FDUW', 'C-FDUW', 'Airbus', 'Airbus Canada', 'BD-500-1A11', 2024, 'Registered', true,
+             'Entity', 'Air Canada', NULL, 'Saint-Laurent', 'Quebec'),
+            ('FOLD', 'C-FOLD', 'Boeing', 'The Boeing Company', '767-375', 1988, 'Registration Cancelled',
+             false, 'Entity', 'Air Canada', NULL, 'Saint-Laurent', 'Quebec'),
+            ('GWJA', 'C-GWJA', 'Boeing', 'The Boeing Company', '737-8', 2019, 'Registered', true,
+             'Entity', 'Westjet', 'WestJet Airlines', 'Calgary', 'Alberta'),
+            ('GPRV', 'C-GPRV', 'Cessna', 'Cessna', '172S', 2005, 'Registered', true,
+             'Individual', NULL, NULL, NULL, 'Ontario')
+        ) t(mark, registration, make, manufacturer, model, year_mfr, status, is_registered,
+            owner_type, owner_name, owner_trade_name, owner_city, owner_province)
+    """)
+    conn.execute("""
+        CREATE TABLE ca_make_model_icao AS SELECT * FROM (VALUES
+            ('Boeing', 'The Boeing Company', '767-375', 'B763', 'rule', 'boeing_767'),
+            ('Airbus', 'Airbus Canada', 'BD-500-1A11', 'BCS3', 'rule', 'airbus_a220'),
+            ('Boeing', 'The Boeing Company', '737-8', 'B38M', 'rule', 'boeing_737_max')
+        ) t(make, manufacturer, model, icao_code, match_source, match_rule)
+    """)
+    conn.execute("""
+        INSERT INTO aircraft_types VALUES ('B763', 'D', 'IV'), ('BCS3', 'C', 'III')
+    """)
+    conn.execute("INSERT INTO iata_aircraft_types VALUES ('223', 'BCS3'), ('763', 'B763')")
+    return conn
+
+
+def test_fleet_includes_canada_by_default():
+    conn = add_canada(make_db())
+    df = run(conn, "Air Canada|Delta")
+    # FAA first, then TC; cancelled C-FOLD and the private owner are left out
+    assert list(df["registration"]) == ["N102DN", "N401DZ", "N900PG", "C-FDUW", "C-FXCA"]
+    assert list(df["registry"]) == ["FAA", "FAA", "FAA", "TC", "TC"]
+    assert df.set_index("registration").at["C-FXCA", "state"] == "QC"            # province code
+    assert pd.isna(df.set_index("registration").at["C-FXCA", "n_number"])
+
+
+def test_fleet_registry_filter():
+    conn = add_canada(make_db())
+    assert list(run(conn, "Air Canada|Delta", registry="us")["registry"].unique()) == ["FAA"]
+    assert list(run(conn, "Air Canada|Delta", registry="ca")["registration"]) == ["C-FDUW", "C-FXCA"]
+    with pytest.raises(ValueError, match="registry"):
+        build_fleet_query(conn, "x", registry="uk")
+    with pytest.raises(ValueError, match="import-ccarcs"):
+        build_fleet_query(make_db(), "x", registry="ca")
+
+
+def test_fleet_canada_filters():
+    conn = add_canada(make_db())
+    assert list(run(conn, "Air Canada", size="D")["registration"]) == ["C-FXCA"]
+    assert list(run(conn, "Air Canada", iata="223")["registration"]) == ["C-FDUW"]
+    assert list(run(conn, "WestJet Airlines")["registration"]) == ["C-GWJA"]       # trade name
+    assert list(run(conn, "Westjet", state="AB")["registration"]) == ["C-GWJA"]
+    assert list(run(conn, "Westjet", state="alberta")["registration"]) == ["C-GWJA"]
+    assert run(conn, "Westjet", state="ON").empty
+
+
+def test_fleet_canada_without_size_table_keeps_columns_consistent():
+    conn = make_db(with_types=False)
+    conn.execute("CREATE TABLE aircraft_types (icao_code VARCHAR, icao_code_letter VARCHAR, adg VARCHAR)")
+    add_canada(conn)
+    conn.execute("DROP TABLE aircraft_types")
+    df = run(conn, "Air Canada|Delta")
+    assert "icao_code" in df.columns and "icao_code_letter" not in df.columns

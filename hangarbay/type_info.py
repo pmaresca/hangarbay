@@ -5,6 +5,7 @@ tables it needs: make_model_icao and iata_aircraft_types are built on every
 publish, aircraft_types only after `hangar import-acd`.
 """
 
+import re
 from dataclasses import dataclass, field
 
 import duckdb
@@ -44,18 +45,29 @@ class TypeInfoSQL:
     joins: list[str] = field(default_factory=list)
 
 
-def type_info_sql(conn: duckdb.DuckDBPyConnection, aircraft_alias: str = "a") -> TypeInfoSQL:
-    """Build LEFT JOINs from an aircraft row (needs mfr_mdl_code) to its type info.
+def type_info_sql(conn: duckdb.DuckDBPyConnection, aircraft_alias: str = "a",
+                  registry: str = "us") -> TypeInfoSQL:
+    """Build LEFT JOINs from an aircraft row to its type info.
 
-    Aliases: x = make_model_icao, t = aircraft_types, ia = IATA codes per ICAO type.
+    registry="us": the row is from aircraft / aircraft_decoded (joined by mfr_mdl_code).
+    registry="ca": the row is from ca_aircraft (joined by make, manufacturer and model).
+
+    Aliases: x = the make/model -> ICAO mapping, t = aircraft_types,
+    ia = IATA codes per ICAO type.
     """
     info = TypeInfoSQL()
-    info.has_mapping = has_table(conn, "make_model_icao")
+    a = aircraft_alias
+    if registry == "ca":
+        info.has_mapping = has_table(conn, "ca_make_model_icao")
+        join = (f"LEFT JOIN ca_make_model_icao x ON x.make IS NOT DISTINCT FROM {a}.make"
+                f" AND x.manufacturer IS NOT DISTINCT FROM {a}.manufacturer"
+                f" AND x.model IS NOT DISTINCT FROM {a}.model")
+    else:
+        info.has_mapping = has_table(conn, "make_model_icao")
+        join = f"LEFT JOIN make_model_icao x ON x.mfr_mdl_code = {a}.mfr_mdl_code"
     if not info.has_mapping:
         return info
-    info.joins.append(
-        f"LEFT JOIN make_model_icao x ON x.mfr_mdl_code = {aircraft_alias}.mfr_mdl_code"
-    )
+    info.joins.append(join)
     info.has_types = has_table(conn, "aircraft_types")
     if info.has_types:
         info.joins.append("LEFT JOIN aircraft_types t ON t.icao_code = x.icao_code")
@@ -75,3 +87,41 @@ def search_type_columns(info: TypeInfoSQL) -> list[str]:
     if info.has_types:
         cols += [f"t.{c}" for c in SIZE_COLUMNS]
     return cols
+
+
+# ---- Canadian registrations -------------------------------------------------
+
+# C-FABC / C-GABC / C-IABC, also written CGABC, or old-style CF-ABC
+_CA_MARK_RE = re.compile(r"C-?([FGI][A-Z]{3})")
+
+# Owner provinces are stored in full; accept the postal abbreviations too
+CA_PROVINCES = {
+    "AB": "Alberta", "BC": "British Columbia", "MB": "Manitoba", "NB": "New Brunswick",
+    "NL": "Newfoundland and Labrador", "NS": "Nova Scotia", "NT": "Northwest Territories",
+    "NU": "Nunavut", "ON": "Ontario", "PE": "Prince Edward Island", "QC": "Quebec",
+    "SK": "Saskatchewan", "YT": "Yukon",
+}
+
+
+def canadian_mark(registration: str | None) -> str | None:
+    """Return the 4-letter Canadian mark ("GTAT") for C-GTAT / CGTAT / CF-ABC style input."""
+    if not registration:
+        return None
+    text = re.sub(r"[\s-]", "", registration.strip().upper())
+    m = _CA_MARK_RE.fullmatch(text)
+    return m.group(1) if m else None
+
+
+def province_code_sql(column: str) -> str:
+    """SQL CASE turning a full province name into its 2-letter code (else the name)."""
+    whens = " ".join(f"WHEN '{name}' THEN '{code}'" for code, name in CA_PROVINCES.items())
+    return f"CASE {column} {whens} ELSE {column} END"
+
+
+def ca_search_sql(conn: duckdb.DuckDBPyConnection) -> tuple[str, TypeInfoSQL]:
+    """SQL (one parameter: the mark) for a Canadian aircraft with its type, IATA codes and size."""
+    info = type_info_sql(conn, registry="ca")
+    cols = ["a.*"] + search_type_columns(info)
+    sql = (f"SELECT {', '.join(cols)}\nFROM ca_aircraft a\n" + "\n".join(info.joins)
+           + "\nWHERE a.mark = ?")
+    return sql, info

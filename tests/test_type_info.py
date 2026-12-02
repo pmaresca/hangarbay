@@ -2,9 +2,10 @@
 
 import duckdb
 import pandas as pd
+import pytest
 
 from hangarbay.cli import _type_detail_rows
-from hangarbay.type_info import search_type_columns, type_info_sql
+from hangarbay.type_info import ca_search_sql, canadian_mark, search_type_columns, type_info_sql
 
 
 def make_db(with_types=True, with_mapping=True):
@@ -99,3 +100,34 @@ def test_cli_rows_unmapped_and_missing_tables():
 
     info, row = lookup(make_db(with_types=False, with_mapping=False), "102DN")
     assert _type_detail_rows(row, info) == []
+
+
+
+@pytest.mark.parametrize("text, mark", [
+    ("C-GTAT", "GTAT"), ("cgtat", "GTAT"), ("CF-ABC", "FABC"), ("C GTAT", "GTAT"),
+    ("C-IABC", "IABC"), ("N102DN", None), ("C-1234", None), ("CGTATX", None), ("", None), (None, None),
+])
+def test_canadian_mark(text, mark):
+    assert canadian_mark(text) == mark
+
+
+def test_ca_search_sql():
+    conn = duckdb.connect()
+    conn.execute("""
+        CREATE TABLE ca_aircraft AS SELECT * FROM (VALUES
+            ('FXCA', 'C-FXCA', 'Boeing', 'The Boeing Company', '767-375', 'Entity', 'Air Canada')
+        ) t(mark, registration, make, manufacturer, model, owner_type, owner_name)
+    """)
+    conn.execute("""
+        CREATE TABLE ca_make_model_icao AS SELECT * FROM (VALUES
+            ('Boeing', 'The Boeing Company', '767-375', 'B763', 'rule', 'boeing_767')
+        ) t(make, manufacturer, model, icao_code, match_source, match_rule)
+    """)
+    conn.execute("CREATE TABLE iata_aircraft_types AS SELECT * FROM (VALUES ('763', 'B763'), ('767', 'B762'), ('767', 'B763')) t(iata_code, icao_code)")
+    sql, info = ca_search_sql(conn)
+    row = conn.execute(sql, ["FXCA"]).fetchdf().iloc[0]
+    assert (row["icao_code"], row["iata_codes"], row["iata_group_codes"]) == ("B763", "763", "767")
+    assert row["owner_name"] == "Air Canada"
+    rows = dict(_type_detail_rows(row, info))
+    assert rows["ICAO Type:"] == "B763"
+    assert "import-acd" in rows["Size:"]                       # no aircraft_types in this db
