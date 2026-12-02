@@ -169,13 +169,15 @@ def import_acd(
 
 @app.command("import-ccarcs")
 def import_ccarcs(
-    source_dir: Path = typer.Argument(..., help="Folder with carscurr.txt and carsownr.txt"),
+    source_dir: Optional[Path] = typer.Argument(
+        None, help="Folder with carscurr.txt and carsownr.txt (omit to download the latest)"),
     data_root: Path = typer.Option(Path("data"), help="Root data directory"),
 ):
     """Import Transport Canada's Canadian Civil Aircraft Register as ca_aircraft.
 
-    Download and unzip the register dump (ccarcsdb) from Transport Canada's
-    Canadian Civil Aircraft Register site first.
+    With no folder, downloads the latest register dump from Transport Canada.
+    The data is under the Government of Canada open data licence (see the
+    download page); reproductions must credit the Government of Canada.
     """
     from pipelines.ccarcs import import_ccarcs as import_ccarcs_pipeline
 

@@ -1,6 +1,12 @@
 """Import Transport Canada's Canadian Civil Aircraft Register (CCARCS) as ca_aircraft.
 
-    hangar import-ccarcs ~/Downloads/ccarcsdb
+    hangar import-ccarcs                      # download the latest dump and import it
+    hangar import-ccarcs ~/Downloads/ccarcsdb # or import a folder you downloaded
+
+The data is published under the Government of Canada's open data licence
+(shown on the download page): reproductions must carry "Reproduced and
+distributed with the permission of the Government of Canada", and the data
+may not be linked with other databases to identify individuals.
 
 Copies the dump to sources/ccarcs/ (so `hangar publish` can rebuild the table
 after `make clean`), writes publish/ca_aircraft.parquet and its metadata, and
@@ -10,8 +16,13 @@ ca_aircraft_sized view.
 """
 
 import hashlib
+import html
+import io
 import json
+import re
 import shutil
+import tempfile
+import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
@@ -26,6 +37,8 @@ console = Console()
 
 TABLE_NAME = "ca_aircraft"
 SOURCE_PAGE = "https://wwwapps.tc.gc.ca/saf-sec-sur/2/ccarcs-riacc/"
+DOWNLOAD_URL = "https://wwwapps.tc.gc.ca/Saf-Sec-Sur/2/CCARCS-RIACC/DDZip.aspx"
+DOWNLOAD_BUTTON = "ctl00$ContentPlaceHolder1$btnDownload"
 SOURCE_RELDIR = Path("sources") / "ccarcs"
 LAYOUT_FILE = "carslayout.txt"
 
@@ -36,6 +49,61 @@ def _sha256(path: Path) -> str:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def download_form_fields(page_html: str) -> dict[str, str]:
+    """Hidden ASP.NET fields of the download form, plus the Download button."""
+    form = re.search(r'<form[^>]*id="form1".*?</form>', page_html, re.S | re.I)
+    if not form:
+        raise ValueError("CCARCS download page has no download form (has the page changed?)")
+    fields = {
+        name: html.unescape(value)
+        for name, value in re.findall(
+            r'<input[^>]*type="hidden"[^>]*name="([^"]+)"[^>]*value="([^"]*)"', form.group(0), re.I)
+    }
+    if "__VIEWSTATE" not in fields or DOWNLOAD_BUTTON not in form.group(0):
+        raise ValueError("CCARCS download form is missing expected fields (has the page changed?)")
+    fields[DOWNLOAD_BUTTON] = "Download"
+    return fields
+
+
+def extract_dump(zip_bytes: bytes, dest: Path) -> Path:
+    """Extract the expected register files (and nothing else) from the downloaded zip."""
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(zip_bytes))
+    except zipfile.BadZipFile as e:
+        raise ValueError("CCARCS download wasn't a zip file (has the page changed?)") from e
+    wanted = {CURR_FILE, OWNR_FILE, LAYOUT_FILE}
+    dest.mkdir(parents=True, exist_ok=True)
+    found = set()
+    for info in archive.infolist():
+        name = Path(info.filename).name  # ignore any folders in the archive
+        if name.lower() in wanted and not info.is_dir():
+            (dest / name.lower()).write_bytes(archive.read(info))
+            found.add(name.lower())
+    missing = {CURR_FILE, OWNR_FILE} - found
+    if missing:
+        raise ValueError(f"CCARCS zip is missing {sorted(missing)}")
+    return dest
+
+
+def download_ccarcs(dest: Path, timeout: int = 600, quiet: bool = False) -> Path:
+    """Download the latest CCARCS dump from Transport Canada and extract it into dest."""
+    import requests
+
+    from hangarbay import __version__
+
+    say = (lambda msg: None) if quiet else console.print
+    session = requests.Session()
+    session.headers["User-Agent"] = f"hangarbay/{__version__} (+https://github.com/stiles/hangarbay)"
+    say(f"[cyan]Downloading the Canadian Civil Aircraft Register from {DOWNLOAD_URL}...[/cyan]")
+    page = session.get(DOWNLOAD_URL, timeout=60)
+    page.raise_for_status()
+    response = session.post(DOWNLOAD_URL, data=download_form_fields(page.text), timeout=timeout)
+    response.raise_for_status()
+    extract_dump(response.content, dest)
+    say(f"[green]✓ Downloaded {len(response.content) / 1e6:.1f} MB[/green]")
+    return dest
 
 
 def refresh_duckdb(duckdb_path: Path, parquet_path: Path, data_root: Path, quiet: bool = False) -> int:
@@ -59,12 +127,20 @@ def refresh_duckdb(duckdb_path: Path, parquet_path: Path, data_root: Path, quiet
 
 
 def import_ccarcs(
-    source_dir: Path,
+    source_dir: Optional[Path] = None,
     data_root: Path = Path("data"),
     quiet: bool = False,
     refresh_db: bool = True,
 ) -> Path:
-    """Import a CCARCS dump folder (carscurr.txt, carsownr.txt). Returns the Parquet path."""
+    """Import a CCARCS dump folder (carscurr.txt, carsownr.txt). Returns the Parquet path.
+
+    With no source_dir, downloads the latest dump from Transport Canada first.
+    """
+    if source_dir is None:
+        with tempfile.TemporaryDirectory(prefix="ccarcs-") as tmp:
+            download_ccarcs(Path(tmp), quiet=quiet)
+            return import_ccarcs(Path(tmp), data_root=data_root, quiet=quiet, refresh_db=refresh_db)
+
     source_dir = Path(source_dir).expanduser()
     say = (lambda msg: None) if quiet else console.print
 

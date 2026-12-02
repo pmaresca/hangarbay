@@ -305,17 +305,21 @@ The seed list ([`hangarbay/data/iata_icao_types.csv`](hangarbay/data/iata_icao_t
 
 ### Canadian aircraft (Transport Canada register)
 
-Transport Canada publishes the Canadian Civil Aircraft Register as a downloadable dump (`ccarcsdb`, with `carscurr.txt`, `carsownr.txt` and `carslayout.txt`). Unzip it and import the folder:
+Transport Canada publishes the Canadian Civil Aircraft Register as a downloadable dump (`ccarcsdb`, with `carscurr.txt`, `carsownr.txt` and `carslayout.txt`). With no argument, `import-ccarcs` downloads the latest one and imports it; you can also point it at a folder you downloaded yourself:
 
 ```bash
-hangar import-ccarcs ~/Downloads/ccarcsdb
+hangar import-ccarcs                       # download the latest dump
+hangar import-ccarcs ~/Downloads/ccarcsdb  # or import a local copy
 ```
 
 ```python
+hb.import_ccarcs()
 hb.import_ccarcs("~/Downloads/ccarcsdb")
 ```
 
-This writes the `ca_aircraft` table: one row per mark (`registration` is `C-FXCA`, `mark` is `FXCA`), with make, model, status, Mode S address (hex) and the primary owner. Cancelled registrations are kept, with `is_registered = false`. The same make/model rules map each aircraft to an ICAO type (`ca_make_model_icao`), and the `ca_aircraft_sized` view adds its size once `aircraft_types` is imported:
+The register is published under the Government of Canada's open data licence, shown on the [download page](https://wwwapps.tc.gc.ca/Saf-Sec-Sur/2/CCARCS-RIACC/DDZip.aspx). Downloading it means accepting that licence. In short: commercial use is allowed; reproductions must carry "Reproduced and distributed with the permission of the Government of Canada"; and the data may not be linked with other databases to identify individuals.
+
+This writes the `ca_aircraft` table: one row per mark (`registration` is `C-FXCA`, `mark` is `FXCA`), with make, model, status, Mode S address (hex) and the primary owner. Owner names and cities are kept only for organizations, enough to link an aircraft to a fleet like Air Canada; for private individuals only `owner_type`, province and country are kept. Cancelled registrations are kept, with `is_registered = false`. The same make/model rules map each aircraft to an ICAO type (`ca_make_model_icao`), and the `ca_aircraft_sized` view adds its size once `aircraft_types` is imported:
 
 ```bash
 hangar sql "SELECT registration, model, icao_code, icao_code_letter FROM ca_aircraft_sized WHERE owner_name = 'Air Canada' LIMIT 10"

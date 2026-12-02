@@ -6,6 +6,11 @@ The dump (``ccarcsdb``) has two headerless CSV files in Windows-1252:
 - ``carsownr.txt``: owners, linked by mark; an aircraft can have several
 
 Column order follows ``carslayout.txt`` in the same dump.
+
+Owner names and cities are kept only for organizations (Air Canada, flying
+clubs, ...), which is enough to link an aircraft to a fleet. Private
+individuals' details are dropped: the Government of Canada open data licence
+forbids linking the data with other databases to identify individuals.
 """
 
 from __future__ import annotations
@@ -44,8 +49,8 @@ OUTPUT_COLUMNS = [
     "mark", "registration", "make", "manufacturer", "model", "serial_no", "category",
     "engine_category", "num_engines", "num_seats", "weight_kg", "year_mfr", "status",
     "is_registered", "purpose", "flight_authority", "base_province", "base_location",
-    "type_certificate", "mode_s_code_hex", "owner_name", "owner_trade_name", "owner_city",
-    "owner_province", "owner_country", "modified_date",
+    "type_certificate", "mode_s_code_hex", "owner_type", "owner_name", "owner_trade_name",
+    "owner_city", "owner_province", "owner_country", "modified_date",
 ]
 
 
@@ -95,6 +100,13 @@ def parse_ccarcs(curr: pd.DataFrame, owners: pd.DataFrame) -> pd.DataFrame:
     def owner(col):
         return marks.map(own[col]).fillna("").replace("", None)
 
+    owner_type = owner("TYPE_OF_OWNER_E")
+    is_org = owner_type == "Entity"
+
+    def org_only(col):
+        # Names and cities only for organizations; see the module docstring
+        return owner(col).where(is_org, None)
+
     out = pd.DataFrame({
         "mark": marks,
         "registration": "C-" + marks,
@@ -116,9 +128,10 @@ def parse_ccarcs(curr: pd.DataFrame, owners: pd.DataFrame) -> pd.DataFrame:
         "base_location": curr["CITY_AIRPORT"],
         "type_certificate": curr["TYPE_CERTIFICATE_NUMBER"],
         "mode_s_code_hex": curr["MODE_S_TRANSPONDER_BINARY"].map(mode_s_hex),
-        "owner_name": owner("FULL_NAME"),
-        "owner_trade_name": owner("TRADE_NAME"),
-        "owner_city": owner("CITY"),
+        "owner_type": owner_type,
+        "owner_name": org_only("FULL_NAME"),
+        "owner_trade_name": org_only("TRADE_NAME"),
+        "owner_city": org_only("CITY"),
         "owner_province": owner("PROVINCE_OR_STATE_E"),
         "owner_country": owner("COUNTRY_E"),
         "modified_date": pd.to_datetime(curr["MODIFIED_DATE"], format="%Y/%m/%d", errors="coerce"),

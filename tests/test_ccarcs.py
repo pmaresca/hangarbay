@@ -23,10 +23,11 @@ def _curr_row(mark, make, model, plate="", status="Registered", category="Aeropl
     return [row[c] for c in CURR_COLUMNS]
 
 
-def _owner_row(mark, name, active="A", mail="Y"):
+def _owner_row(mark, name, active="A", mail="Y", kind="Entity"):
     row = dict.fromkeys(OWNR_COLUMNS, "")
-    row.update({"MARK_LINK": mark, "TRIMMED_MARK": mark, "FULL_NAME": name,
-                "ACTIVE_FLAG": active, "MAIL_RECIPIENT": mail, "COUNTRY_E": "CANADA"})
+    row.update({"MARK_LINK": mark, "TRIMMED_MARK": mark, "FULL_NAME": name, "CITY": "Somewhere",
+                "ACTIVE_FLAG": active, "MAIL_RECIPIENT": mail, "COUNTRY_E": "CANADA",
+                "PROVINCE_OR_STATE_E": "Ontario", "TYPE_OF_OWNER_E": kind})
     return [row[c] for c in OWNR_COLUMNS]
 
 
@@ -45,6 +46,7 @@ def dump(tmp_path):
         _owner_row("FXCA", "Air Canada"),
         _owner_row("GTAT", "Second Owner", mail="N"),
         _owner_row("GTAT", "Voyageur Aviation Corp."),
+        _owner_row("GHBZ", "Jane Q Private", kind="Individual"),
     ]
     for name, rows in (("carscurr.txt", curr), ("carsownr.txt", owners)):
         with open(folder / name, "w", encoding="cp1252", newline="") as f:
@@ -75,6 +77,15 @@ def test_primary_owner_prefers_active_mail_recipient(dump):
     assert df.at["FXCA", "owner_name"] == "Air Canada"         # skips the inactive lessor
     assert df.at["GTAT", "owner_name"] == "Voyageur Aviation Corp."
     assert pd.isna(df.at["GABC", "owner_name"])
+
+
+def test_private_owners_are_not_kept(dump):
+    df = read_ccarcs(dump).set_index("mark")
+    assert df.at["GHBZ", "owner_type"] == "Individual"
+    assert pd.isna(df.at["GHBZ", "owner_name"])
+    assert pd.isna(df.at["GHBZ", "owner_city"])
+    assert df.at["GHBZ", "owner_province"] == "Ontario"         # coarse location stays
+    assert df.at["FXCA", "owner_city"] == "Somewhere"            # organizations keep it
 
 
 def test_missing_files(tmp_path):
@@ -120,3 +131,93 @@ def test_import_builds_mapping_and_sized_view(dump, tmp_path):
     (publish / "ca_aircraft.parquet").unlink()
     assert restore_ca_aircraft(data_root, quiet=True) == publish / "ca_aircraft.parquet"
     assert restore_ca_aircraft(data_root, quiet=True) is None
+
+
+DOWNLOAD_PAGE = """<html><body>
+<form method="get" name="cse-search-box"><input name="q" type="hidden" value="x"></form>
+<form method="post" action="./DDZip.aspx" id="form1">
+<input type="hidden" name="__VIEWSTATE" id="__VIEWSTATE" value="abc&#43;123=" />
+<input type="hidden" name="__VIEWSTATEGENERATOR" id="__VIEWSTATEGENERATOR" value="D6613057" />
+<input type="hidden" name="__EVENTVALIDATION" id="__EVENTVALIDATION" value="ev1" />
+<textarea name="ctl00$ContentPlaceHolder1$txtagreement_eng" readonly="readonly">Licence</textarea>
+<input type="submit" name="ctl00$ContentPlaceHolder1$btnDownload" value="Download" id="btnDownload" />
+</form></body></html>"""
+
+
+def _zip_of(files: dict) -> bytes:
+    import io
+    import zipfile
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for name, data in files.items():
+            z.writestr(name, data)
+    return buf.getvalue()
+
+
+def test_download_form_fields():
+    from pipelines.ccarcs import DOWNLOAD_BUTTON, download_form_fields
+
+    fields = download_form_fields(DOWNLOAD_PAGE)
+    assert fields == {
+        "__VIEWSTATE": "abc+123=",               # HTML entities decoded
+        "__VIEWSTATEGENERATOR": "D6613057",
+        "__EVENTVALIDATION": "ev1",
+        DOWNLOAD_BUTTON: "Download",
+    }
+    with pytest.raises(ValueError, match="page changed"):
+        download_form_fields("<html><form id='other'></form></html>")
+
+
+def test_extract_dump_only_takes_expected_files(tmp_path):
+    from pipelines.ccarcs import extract_dump
+
+    data = _zip_of({
+        "CARSCURR.TXT": b"curr", "nested/carsownr.txt": b"ownr", "carslayout.txt": b"layout",
+        "../escape.txt": b"nope", "readme.html": b"nope",
+    })
+    dest = extract_dump(data, tmp_path / "out")
+    assert sorted(p.name for p in dest.iterdir()) == ["carscurr.txt", "carslayout.txt", "carsownr.txt"]
+    assert not (tmp_path / "escape.txt").exists()
+
+    with pytest.raises(ValueError, match="missing"):
+        extract_dump(_zip_of({"carscurr.txt": b"x"}), tmp_path / "partial")
+    with pytest.raises(ValueError, match="wasn't a zip"):
+        extract_dump(b"<html>error</html>", tmp_path / "html")
+
+
+def test_import_without_folder_downloads(dump, tmp_path, monkeypatch):
+    import requests
+
+    from pipelines import ccarcs
+
+    zipped = _zip_of({p.name: p.read_bytes() for p in dump.iterdir()})
+    posts = []
+
+    class FakeResponse:
+        def __init__(self, text="", content=b""):
+            self.text, self.content = text, content
+
+        def raise_for_status(self):
+            pass
+
+    class FakeSession:
+        def __init__(self):
+            self.headers = {}
+
+        def get(self, url, timeout):
+            assert url == ccarcs.DOWNLOAD_URL
+            return FakeResponse(text=DOWNLOAD_PAGE)
+
+        def post(self, url, data, timeout):
+            posts.append(data)
+            assert self.headers["User-Agent"].startswith("hangarbay/")
+            return FakeResponse(content=zipped)
+
+    monkeypatch.setattr(requests, "Session", FakeSession)
+    data_root = tmp_path / "data"
+    parquet = ccarcs.import_ccarcs(data_root=data_root, quiet=True)
+
+    assert posts and posts[0][ccarcs.DOWNLOAD_BUTTON] == "Download"
+    assert len(pd.read_parquet(parquet)) == 4
+    assert (data_root / "sources" / "ccarcs" / "carscurr.txt").exists()   # saved copy outlives the temp dir
